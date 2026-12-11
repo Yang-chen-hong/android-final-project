@@ -32,7 +32,7 @@ private val taskSaver = Saver<InspectionTask?, ArrayList<String>>(
 fun InspectionApp(recordDao: InspectionRecordDao) {
     val scope = rememberCoroutineScope()
     val controller = remember(scope) { InspectionController(scope) }
-    var history by rememberSaveable { mutableStateOf(false) }
+    var tab by rememberSaveable { mutableStateOf(0) }
     var task by rememberSaveable(stateSaver = taskSaver) { mutableStateOf<InspectionTask?>(null) }
     var detailId by rememberSaveable { mutableStateOf<Long?>(null) }
 
@@ -50,24 +50,26 @@ fun InspectionApp(recordDao: InspectionRecordDao) {
                     dao = recordDao,
                     onBack = { task = null },
                     onSaved = { id ->
-                        history = true
+                        tab = 1
                         task = null
                         detailId = id
                     },
                 )
                 else -> {
                     Box(Modifier.weight(1f)) {
-                        if (history) {
-                            InspectionHistoryScreen(recordDao, onOpen = { detailId = it })
-                        } else {
-                            InspectionScreen(controller, recordDao, onOpen = { task = it })
+                        when (tab) {
+                            0 -> InspectionScreen(controller, recordDao, onOpen = { task = it })
+                            1 -> InspectionHistoryScreen(recordDao, onOpen = { detailId = it })
+                            else -> TrackScreen()
                         }
                     }
                     NavigationBar {
-                        NavigationBarItem(selected = !history, onClick = { history = false },
+                        NavigationBarItem(selected = tab == 0, onClick = { tab = 0 },
                             icon = { Text("▤") }, label = { Text("巡检") })
-                        NavigationBarItem(selected = history, onClick = { history = true },
+                        NavigationBarItem(selected = tab == 1, onClick = { tab = 1 },
                             icon = { Text("◷") }, label = { Text("历史记录") })
+                        NavigationBarItem(selected = tab == 2, onClick = { tab = 2 },
+                            icon = { Text("◎") }, label = { Text("轨迹") })
                     }
                 }
             }
