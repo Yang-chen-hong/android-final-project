@@ -1,8 +1,18 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     id("com.google.devtools.ksp") version "2.3.4"
 }
+
+// 高德 Key 放在 local.properties（不入库），格式：amap.key=你的Key
+val localProps = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.exists()) file.inputStream().use { load(it) }
+}
+val amapKey: String = localProps.getProperty("amap.key") ?: "YOUR_AMAP_KEY"
+
 android {
     namespace = "com.example.inspectionlab4"
     compileSdk = 37
@@ -13,6 +23,7 @@ android {
         versionCode = 1
         versionName = "1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        manifestPlaceholders["AMAP_KEY"] = amapKey
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
@@ -26,6 +37,7 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("androidx.datastore:datastore-preferences:1.3.0")
+    implementation("com.amap.api:3dmap:10.0.600")
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.material3)
