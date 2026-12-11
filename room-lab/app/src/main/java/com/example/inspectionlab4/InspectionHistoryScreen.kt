@@ -14,6 +14,8 @@ import androidx.compose.ui.unit.dp
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 
 private fun Long.formatTime(pattern: String): String =
     SimpleDateFormat(pattern, Locale.SIMPLIFIED_CHINESE).format(Date(this))
@@ -56,7 +58,7 @@ fun InspectionHistoryScreen(dao: InspectionRecordDao, onOpen: (Long) -> Unit) {
 @Composable
 fun InspectionDetailScreen(dao: InspectionRecordDao, id: Long, onBack: () -> Unit) {
     // TODO 4: Observe the requested ID through the DAO and collect the Flow as Compose state.
-    val record: InspectionRecord? = null
+    val record by dao.observeById(id).collectAsState(initial = null)
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)) {
         PageHeading("巡检详情", onBack)

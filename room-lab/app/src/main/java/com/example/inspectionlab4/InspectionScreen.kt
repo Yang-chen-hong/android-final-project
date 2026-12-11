@@ -27,6 +27,17 @@ fun InspectionScreen(
     ) {
         item { Text("设备巡检", style = MaterialTheme.typography.headlineMedium) }
         item {
+            OutlinedCard(Modifier.fillMaxWidth()) {
+                Column(
+                    Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text("巡检员设置", style = MaterialTheme.typography.titleMedium)
+                    InspectorNameSettings()
+                }
+            }
+        }
+        item {
             OutlinedTextField(
                 value = controller.room,
                 onValueChange = controller::selectRoom,

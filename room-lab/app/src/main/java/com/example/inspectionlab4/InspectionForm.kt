@@ -33,6 +33,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.InputStream
 import java.util.UUID
+import androidx.compose.runtime.collectAsState
 
 private const val MAX_PHOTOS = 3
 
@@ -48,6 +49,9 @@ internal fun PageHeading(title: String, onBack: () -> Unit) {
 fun InspectionForm(task: InspectionTask, dao: InspectionRecordDao, onBack: () -> Unit, onSaved: (Long) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val inspectorName by remember(context) {
+        InspectorNameStore.observe(context)
+    }.collectAsState(initial = "读取中…")
     var note by rememberSaveable(task.id) { mutableStateOf("") }
     var address by rememberSaveable(task.id) { mutableStateOf(task.location) }
     var photos by rememberSaveable(task.id) { mutableStateOf(arrayListOf<String>()) }
@@ -63,7 +67,7 @@ fun InspectionForm(task: InspectionTask, dao: InspectionRecordDao, onBack: () ->
             try {
                 val imported = withContext(Dispatchers.IO) {
                     // TODO 2: Calculate how many of the incoming sources fit in the remaining slots.
-                    val accepted = sources.take(0)
+                    val accepted = sources.take(remaining)
                     accepted.mapNotNull { source ->
                         try {
                             savePhoto(context, source)
@@ -89,10 +93,17 @@ fun InspectionForm(task: InspectionTask, dao: InspectionRecordDao, onBack: () ->
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
         if (allowed) cameraOpen = true else message = "请授予相机权限，或从相册选择照片"
     }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_PHOTOS)) { uris: List<Uri> ->
-        // TODO 1: Convert selected content Uris to stream suppliers using ContentResolver.
-        // Route them through addPhotos, the same function used by the camera.
-        if (uris.isNotEmpty()) message = "请完成 TODO 1：导入相册照片"
+    val picker = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickMultipleVisualMedia(MAX_PHOTOS)
+    ) { uris: List<Uri> ->
+        if (uris.isNotEmpty()) {
+            val sources = uris.map { uri ->
+                {
+                    context.contentResolver.openInputStream(uri)
+                }
+            }
+            addPhotos(sources)
+        }
     }
     val discard: () -> Unit = {
         if (!busy) {
@@ -118,6 +129,12 @@ fun InspectionForm(task: InspectionTask, dao: InspectionRecordDao, onBack: () ->
     ) {
         PageHeading("填写巡检", discard)
         Text(task.deviceName, style = MaterialTheme.typography.titleLarge)
+        Text(
+            "巡检员：$inspectorName",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.testTag("inspector_name"),
+        )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("现场照片", style = MaterialTheme.typography.titleMedium)
             Text("${photos.size} / $MAX_PHOTOS", Modifier.testTag("photo_count"))
@@ -159,9 +176,22 @@ fun InspectionForm(task: InspectionTask, dao: InspectionRecordDao, onBack: () ->
                 busy = true
                 scope.launch {
                     try {
-                        // TODO 3: Build an InspectionRecord with the current task and form fields.
-                        // Insert through the DAO and pass the returned record ID to onSaved.
-                        message = "请完成 TODO 3：保存巡检记录"
+                        val record = InspectionRecord(
+                            taskId = task.id,
+                            deviceName = task.deviceName,
+                            location = address,
+                            inspectorName = inspectorName,
+                            note = note,
+                            photoNames = photos.joinToString("\n")
+                        )
+
+                        // 保存到 Room 数据库
+                        val recordId = withContext(Dispatchers.IO) {
+                            dao.insert(record)
+                        }
+
+                        // 保存成功，跳转到详情页面
+                        onSaved(recordId)
                     } catch (error: CancellationException) {
                         throw error
                     } catch (_: Exception) {

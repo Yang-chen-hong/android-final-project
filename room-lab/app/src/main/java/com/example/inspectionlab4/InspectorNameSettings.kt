@@ -2,9 +2,7 @@ package com.example.inspectionlab4
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -18,11 +16,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
 @Composable
-fun InspectorNameSettings() {
+fun InspectorNameSettings(modifier: Modifier = Modifier) {
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
     val savedName by remember(context) {
@@ -30,20 +29,21 @@ fun InspectorNameSettings() {
     }.collectAsState(initial = "读取中…")
     var inputName by rememberSaveable { mutableStateOf("") }
 
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("巡检员姓名：$savedName")
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("当前巡检员：$savedName", modifier = Modifier.testTag("saved_inspector_name"))
         OutlinedTextField(
             value = inputName,
             onValueChange = { inputName = it },
             label = { Text("输入巡检员姓名") },
             singleLine = true,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier.fillMaxWidth().testTag("inspector_name_input"),
         )
         Button(
             enabled = inputName.isNotBlank(),
             onClick = {
                 scope.launch { InspectorNameStore.save(context, inputName) }
-            }
+            },
+            modifier = Modifier.testTag("save_inspector_name"),
         ) { Text("保存姓名") }
     }
 }
