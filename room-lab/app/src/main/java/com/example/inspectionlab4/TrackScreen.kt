@@ -3,6 +3,13 @@ package com.example.inspectionlab4
 import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Icon
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -10,6 +17,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -101,22 +109,29 @@ fun TrackScreen() {
     Column(
         Modifier
             .fillMaxSize()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+            .background(AppColors.PageBackground)
+            .padding(horizontal = AppDimens.PagePadding, vertical = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("定位与轨迹", style = MaterialTheme.typography.headlineSmall)
-
-        Text(
-            text = if (previewId != null) "正在回看历史轨迹" else recorder.message,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "定位与轨迹",
+                style = MaterialTheme.typography.headlineMedium,
+                color = AppColors.TextPrimary,
+                modifier = Modifier.weight(1f)
+            )
+            StatusTag(
+                text = if (recorder.recording) "记录中" else if (previewId != null) "回看" else "待机",
+                tone = if (recorder.recording) TagTone.DONE else TagTone.NEUTRAL
+            )
+        }
 
         Box(
             Modifier
                 .fillMaxWidth()
-                .height(220.dp)
-                .clip(RoundedCornerShape(14.dp))
+                .height(240.dp)
+                .clip(RoundedCornerShape(AppDimens.CardCorner))
+                .background(AppColors.Muted)
         ) {
             AmapTrackMap(points = displayPoints, modifier = Modifier.fillMaxSize())
             if (displayPoints.isEmpty()) {
@@ -126,72 +141,109 @@ fun TrackScreen() {
                         .align(Alignment.Center)
                         .padding(8.dp),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = AppColors.TextSecondary
+                )
+            }
+            // 左下状态浮层
+            Row(
+                Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(10.dp)
+                    .clip(RoundedCornerShape(AppDimens.RadiusMd))
+                    .background(Color.White.copy(alpha = 0.92f))
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_target),
+                    contentDescription = null,
+                    modifier = Modifier.size(14.dp),
+                    tint = AppColors.Primary
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    text = if (previewId != null) "正在回看历史轨迹" else recorder.message,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = AppColors.TextSecondary
                 )
             }
         }
 
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceEvenly
-        ) {
-            StatItem("采样点", "${displayPoints.size} 个")
-            StatItem(
-                "距离",
-                formatDistance(
-                    if (previewId == null) recorder.distanceMeters() else distanceOf(previewPoints)
+        AppCard(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp), verticalSpacing = 0.dp) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly
+            ) {
+                StatItem("采样点", "${displayPoints.size} 个")
+                StatItem(
+                    "距离",
+                    formatDistance(
+                        if (previewId == null) recorder.distanceMeters() else distanceOf(previewPoints)
+                    )
                 )
-            )
-            StatItem("时长", formatDuration(if (previewId == null) elapsed else 0L))
+                StatItem("时长", formatDuration(if (previewId == null) elapsed else 0L))
+            }
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PrimaryButton(
+                text = "开始记录",
                 enabled = !recorder.recording && permissionGranted,
+                leadingIconRes = R.drawable.ic_play,
+                modifier = Modifier.weight(1f),
                 onClick = {
                     previewId = null
                     savedTip = ""
                     recorder.start()
-                }
-            ) { Text("开始记录") }
+                },
+            )
 
-            OutlinedButton(
+            PrimaryButton(
+                text = "结束并保存",
                 enabled = recorder.recording,
+                leadingIconRes = R.drawable.ic_stop,
+                tone = AppButtonTone.SOFT,
+                modifier = Modifier.weight(1f),
                 onClick = {
                     recorder.stop()
                     trackName = "校园轨迹 ${trackTimeFormat.format(Date(System.currentTimeMillis()))}"
                     showSaveDialog = true
-                }
-            ) { Text("结束并保存") }
+                },
+            )
+        }
 
-            OutlinedButton(
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            TextButton(
                 enabled = !recorder.recording && recorder.points.isNotEmpty(),
                 onClick = { recorder.clear() }
-            ) { Text("清空") }
+            ) { Text("清空", color = AppColors.TextSecondary) }
         }
 
         if (!permissionGranted) {
-            Text(
-                "未授予位置权限，无法开始记录。请点击开始记录重新授权。",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error
+            MessagePanel(
+                text = "未授予位置权限，无法开始记录。请点击开始记录重新授权。",
+                isError = true,
+                iconRes = R.drawable.ic_warning
             )
         }
         if (savedTip.isNotEmpty()) {
-            Text(savedTip, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+            AppSnackbar(text = savedTip)
         }
 
-        HorizontalDivider()
-        Text("历史轨迹（点击回看）", style = MaterialTheme.typography.titleSmall)
+        Text(
+            "历史轨迹（点击回看）",
+            style = MaterialTheme.typography.titleMedium,
+            color = AppColors.TextPrimary
+        )
 
         if (tracks.isEmpty()) {
-            Text("暂无保存的轨迹", style = MaterialTheme.typography.bodySmall)
+            MessagePanel("暂无保存的轨迹", iconRes = R.drawable.ic_info)
         } else {
             LazyColumn(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 items(tracks, key = { it.id }) { track ->
                     TrackRow(
@@ -268,11 +320,15 @@ fun TrackScreen() {
 @Composable
 private fun StatItem(label: String, value: String) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(value, style = MaterialTheme.typography.titleMedium)
+        Text(
+            value,
+            style = MaterialTheme.typography.titleLarge,
+            color = AppColors.TextPrimary
+        )
         Text(
             label,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            style = MaterialTheme.typography.labelSmall,
+            color = AppColors.TextTertiary
         )
     }
 }
@@ -284,24 +340,44 @@ private fun TrackRow(
     enabled: Boolean,
     onClick: () -> Unit
 ) {
-    Card(
-        onClick = onClick,
-        enabled = enabled,
-        colors = if (selected) {
-            CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
-        } else {
-            CardDefaults.cardColors()
-        },
-        modifier = Modifier.fillMaxWidth()
+    AppCard(
+        onClick = { if (enabled) onClick() },
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(12.dp),
+        verticalSpacing = 0.dp
     ) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(track.name, style = MaterialTheme.typography.titleSmall)
-            Text(
-                "${trackTimeFormat.format(Date(track.startedAt))} · ${track.pointCount} 点 · " +
-                    formatDistance(track.distanceMeters) + " · ${track.inspector}",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            IconTile(
+                iconRes = R.drawable.ic_nav_track,
+                tint = if (selected) AppColors.OnAccent else AppColors.Accent,
+                container = if (selected) AppColors.Success else AppColors.Primary,
+                size = 40.dp
             )
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    track.name,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = AppColors.TextPrimary
+                )
+                Text(
+                    "${trackTimeFormat.format(Date(track.startedAt))} · ${track.pointCount} 点 · " +
+                        formatDistance(track.distanceMeters) + " · ${track.inspector}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = AppColors.TextSecondary
+                )
+            }
+            if (selected) {
+                Icon(
+                    painterResource(R.drawable.ic_check),
+                    contentDescription = "正在回看",
+                    modifier = Modifier.size(18.dp),
+                    tint = AppColors.Success
+                )
+            }
         }
     }
 }
