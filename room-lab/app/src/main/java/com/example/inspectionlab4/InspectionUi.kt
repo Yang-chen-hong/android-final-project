@@ -517,9 +517,15 @@ fun SkeletonCard(modifier: Modifier = Modifier, lines: Int = 2) {
     }
 }
 
-/** 轻提示条（Figma Snackbar）：深色底 + 白字。 */
+/** 轻提示条（Figma Snackbar）：深色底 + 白字，可选操作按钮（撤销）。 */
 @Composable
-fun AppSnackbar(text: String, modifier: Modifier = Modifier, isError: Boolean = false) {
+fun AppSnackbar(
+    text: String,
+    modifier: Modifier = Modifier,
+    isError: Boolean = false,
+    actionText: String? = null,
+    onAction: (() -> Unit)? = null,
+) {
     Row(
         modifier
             .fillMaxWidth()
@@ -536,6 +542,17 @@ fun AppSnackbar(text: String, modifier: Modifier = Modifier, isError: Boolean = 
             tint = Color.White,
         )
         Text(text, style = MaterialTheme.typography.bodyMedium, color = Color.White, modifier = Modifier.weight(1f))
+        if (actionText != null && onAction != null) {
+            Text(
+                actionText,
+                style = MaterialTheme.typography.titleSmall,
+                color = AppColors.Accent,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .clickable(onClick = onAction)
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+            )
+        }
     }
 }
 

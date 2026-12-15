@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -27,6 +28,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,6 +43,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import kotlinx.coroutines.delay
 
 /**
  * 相机页（对应 Figma `Camera.tsx` 的视觉）。
@@ -49,10 +52,18 @@ import androidx.compose.ui.viewinterop.AndroidView
  * 本次只调整取景框、九宫格、快门与底部的视觉。
  */
 @Composable
-internal fun InspectionCamera(onBack: () -> Unit, onPhoto: (ByteArray) -> Unit) {
+internal fun InspectionCamera(remaining: Int, onBack: () -> Unit, onPhoto: (ByteArray) -> Unit) {
     var camera by remember { mutableStateOf<Camera?>(null) }
     var shooting by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var captured by remember { mutableStateOf<ByteArray?>(null) }
+    var flash by remember { mutableStateOf(false) }
+    LaunchedEffect(flash) {
+        if (flash) {
+            delay(180)
+            flash = false
+        }
+    }
     val photoCallback by rememberUpdatedState(onPhoto)
 
     fun releaseCamera() {
@@ -82,6 +93,12 @@ internal fun InspectionCamera(onBack: () -> Unit, onPhoto: (ByteArray) -> Unit) 
                 style = MaterialTheme.typography.titleLarge,
                 color = Color.White,
                 modifier = Modifier.weight(1f),
+            )
+            Text(
+                "还可拍 $remaining 张",
+                style = MaterialTheme.typography.labelMedium,
+                color = Color.White.copy(alpha = 0.7f),
+                modifier = Modifier.padding(end = 12.dp).testTag("camera_remaining"),
             )
         }
 
@@ -146,6 +163,11 @@ internal fun InspectionCamera(onBack: () -> Unit, onPhoto: (ByteArray) -> Unit) 
                     cornerRadius = androidx.compose.ui.geometry.CornerRadius(12.dp.toPx()),
                 )
             }
+
+            // 拍照闪光反馈（对应 Figma 的 flash 白屏）
+            if (flash) {
+                Box(Modifier.fillMaxSize().background(Color.White.copy(alpha = 0.85f)))
+            }
         }
 
         if (error != null) {
@@ -158,7 +180,46 @@ internal fun InspectionCamera(onBack: () -> Unit, onPhoto: (ByteArray) -> Unit) 
             }
         }
 
-        Column(
+        if (captured != null) {
+            // 拍摄确认：重拍 / 使用照片（对应 Figma 的确认态）
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = AppDimens.PagePadding, vertical = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .heightIn(min = 52.dp)
+                        .clip(RoundedCornerShape(AppDimens.ButtonCorner))
+                        .background(Color.White.copy(alpha = 0.16f))
+                        .clickable { captured = null }
+                        .testTag("camera_retake"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("重拍", style = MaterialTheme.typography.titleSmall, color = Color.White)
+                }
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .heightIn(min = 52.dp)
+                        .clip(RoundedCornerShape(AppDimens.ButtonCorner))
+                        .background(AppColors.Accent)
+                        .clickable {
+                            val bytes = captured
+                            if (bytes != null) {
+                                captured = null
+                                onPhoto(bytes)
+                            }
+                        }
+                        .testTag("camera_use"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("使用照片", style = MaterialTheme.typography.titleSmall, color = AppColors.OnAccent)
+                }
+            }
+        }
+
+        if (captured == null) Column(
             Modifier.fillMaxWidth().padding(horizontal = AppDimens.PagePadding, vertical = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -173,7 +234,11 @@ internal fun InspectionCamera(onBack: () -> Unit, onPhoto: (ByteArray) -> Unit) 
                         shooting = true
                         try {
                             activeCamera.takePicture(null, null) { data, source ->
-                                if (camera === source) photoCallback(data)
+                                if (camera === source) {
+                                    captured = data
+                                    flash = true
+                                    shooting = false
+                                }
                             }
                         } catch (_: Exception) {
                             releaseCamera()

@@ -10,6 +10,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -26,6 +27,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -75,15 +77,17 @@ import java.io.InputStream
 import java.util.UUID
 
 private const val MAX_PHOTOS = 3
+private const val MAX_NOTE = 200
 
 /**
  * 统一的页面顶栏（巡检表单、拍照页、记录详情共用）。
  * 视觉对齐 Figma AppBar：40dp 圆形返回钮 + 标题，背景与页面一致。
  */
 @Composable
-internal fun PageHeading(title: String, onBack: () -> Unit) {
+internal fun PageHeading(title: String, onBack: () -> Unit, subtitle: String? = null) {
     AppTopBar(
         title = title,
+        subtitle = subtitle,
         onBack = onBack,
         modifier = Modifier.background(AppColors.PageBackground),
     )
@@ -103,6 +107,12 @@ fun InspectionForm(task: InspectionTask, dao: InspectionRecordDao, onBack: () ->
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var saveState by remember { mutableStateOf(SaveState.IDLE) }
+    var removedPhotos by remember(task.id) { mutableStateOf(arrayListOf<String>()) }
+    var undoPhoto by remember { mutableStateOf<String?>(null) }
+    val records by remember(dao) { dao.observeAll() }.collectAsState(initial = null)
+    val lastRecord = records.orEmpty().filter { it.taskId == task.id }.maxByOrNull { it.recordedAt }
+    val noteShake = remember { Animatable(0f) }
+    val gps = rememberGpsState()
     val remaining = MAX_PHOTOS - photos.size
 
     fun addPhotos(sources: List<() -> InputStream?>) {
@@ -153,12 +163,14 @@ fun InspectionForm(task: InspectionTask, dao: InspectionRecordDao, onBack: () ->
     val discard: () -> Unit = {
         if (!busy) {
             photos.forEach { photoFile(context, it).delete() }
+            removedPhotos.forEach { photoFile(context, it).delete() }
             onBack()
         }
     }
     BackHandler { if (cameraOpen) cameraOpen = false else discard() }
     if (cameraOpen) {
         InspectionCamera(
+            remaining = remaining,
             onBack = { cameraOpen = false },
             onPhoto = { bytes ->
                 cameraOpen = false
@@ -168,13 +180,15 @@ fun InspectionForm(task: InspectionTask, dao: InspectionRecordDao, onBack: () ->
         return
     }
 
-    Column(Modifier.fillMaxSize().background(AppColors.PageBackground).imePadding()) {
-        PageHeading("填写巡检", discard)
-        Column(
-            Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = AppDimens.PagePadding, vertical = AppDimens.CardGap),
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().background(AppColors.PageBackground).imePadding()) {
+            PageHeading("填写巡检", discard, subtitle = task.location)
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = AppDimens.PagePadding, vertical = AppDimens.CardGap),
             verticalArrangement = Arrangement.spacedBy(AppDimens.CardGap),
         ) {
             // 设备信息区（Figma 深绿主卡）
@@ -232,6 +246,12 @@ fun InspectionForm(task: InspectionTask, dao: InspectionRecordDao, onBack: () ->
                         modifier = Modifier.weight(1f).testTag("inspector_name"),
                     )
                 }
+                Text(
+                    lastRecord?.let { "上次巡检 ${formRecentLabel(it.recordedAt)}" } ?: "该设备暂无巡检记录",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = AppColors.OnHeroTertiary,
+                    modifier = Modifier.testTag("last_record"),
+                )
             }
 
             // 现场照片区
@@ -253,7 +273,8 @@ fun InspectionForm(task: InspectionTask, dao: InspectionRecordDao, onBack: () ->
                     onRemove = { name ->
                         if (!busy) {
                             photos = ArrayList(photos - name)
-                            photoFile(context, name).delete()
+                            removedPhotos = ArrayList(removedPhotos + name)
+                            undoPhoto = name
                         }
                     },
                 )
@@ -295,12 +316,49 @@ fun InspectionForm(task: InspectionTask, dao: InspectionRecordDao, onBack: () ->
             AppCard {
                 OutlinedTextField(
                     value = note,
-                    onValueChange = { note = it.take(200) },
-                    modifier = Modifier.fillMaxWidth().testTag("note"),
+                    onValueChange = { value ->
+                        val next = value.take(MAX_NOTE)
+                        if (next.length == MAX_NOTE && note.length < MAX_NOTE) {
+                            scope.launch {
+                                noteShake.snapTo(0f)
+                                noteShake.animateTo(
+                                    targetValue = 0f,
+                                    animationSpec = keyframes {
+                                        durationMillis = 320
+                                        -7f at 40
+                                        7f at 90
+                                        -5f at 140
+                                        4f at 190
+                                        0f at 240
+                                    },
+                                )
+                            }
+                        }
+                        note = next
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .offset(x = noteShake.value.dp)
+                        .testTag("note"),
                     enabled = !busy,
                     label = { Text("备注") },
                     placeholder = { Text("记录设备状态、异常情况等") },
-                    supportingText = { Text("${note.length} / 200") },
+                    supportingText = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "${note.length} / $MAX_NOTE",
+                                color = when {
+                                    note.length >= MAX_NOTE -> AppColors.Danger
+                                    note.length >= MAX_NOTE - 20 -> AppColors.PendingStrong
+                                    else -> AppColors.TextTertiary
+                                },
+                            )
+                            when {
+                                note.length >= MAX_NOTE -> Text(" · 已达上限", color = AppColors.Danger)
+                                note.length >= MAX_NOTE - 20 -> Text(" · 接近上限", color = AppColors.PendingStrong)
+                            }
+                        }
+                    },
                     minLines = 3,
                     maxLines = 5,
                     shape = RoundedCornerShape(AppDimens.FieldCorner),
@@ -324,46 +382,22 @@ fun InspectionForm(task: InspectionTask, dao: InspectionRecordDao, onBack: () ->
                     shape = RoundedCornerShape(AppDimens.FieldCorner),
                     colors = appFieldColors(),
                 )
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(AppDimens.RadiusMd))
-                        .background(AppColors.Muted)
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Icon(
-                        painterResource(R.drawable.ic_target),
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                        tint = AppColors.TextTertiary,
-                    )
-                    Text(
-                        "定位状态 · 待接入（地址请手动填写）",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = AppColors.TextSecondary,
-                        modifier = Modifier.weight(1f),
-                    )
-                    StatusTag("待接入", TagTone.NEUTRAL)
-                }
+                GpsStatusCard(state = gps, modifier = Modifier.testTag("gps_card"))
             }
 
-            message?.let {
-                MessagePanel(
-                    text = it,
-                    isError = true,
-                    iconRes = R.drawable.ic_warning,
-                )
+            Spacer(Modifier.height(8.dp))
             }
 
-            AnimatedSaveButton(
-                state = saveState,
+            // 固定底栏：错误/成功文案 + 保存按钮（对应 Figma 的 form footer）
+            FormFooter(
+                saveState = saveState,
+                message = message,
                 enabled = !busy && address.isNotBlank(),
-                modifier = Modifier.fillMaxWidth().testTag("save"),
-                onClick = {
+                modifier = Modifier.testTag("form_footer"),
+                onSave = {
                     busy = true
                     message = null
+                    undoPhoto = null
                     saveState = SaveState.SAVING
                     scope.launch {
                         try {
@@ -395,8 +429,71 @@ fun InspectionForm(task: InspectionTask, dao: InspectionRecordDao, onBack: () ->
                     }
                 },
             )
-            Spacer(Modifier.height(4.dp))
         }
+
+        // 照片删除撤销（对应 Figma 的删除 snackbar + 撤销）
+        if (undoPhoto != null) {
+            AppSnackbar(
+                text = "已删除 1 张照片",
+                actionText = "撤销",
+                onAction = {
+                    val name = undoPhoto
+                    if (name != null) {
+                        photos = ArrayList(photos + name)
+                        removedPhotos = ArrayList(removedPhotos - name)
+                    }
+                    undoPhoto = null
+                },
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(horizontal = AppDimens.PagePadding)
+                    .padding(bottom = 96.dp)
+                    .testTag("undo_photo"),
+            )
+        }
+        LaunchedEffect(undoPhoto) {
+            if (undoPhoto != null) {
+                delay(6000)
+                undoPhoto = null
+            }
+        }
+    }
+}
+
+/** 表单底部固定区：错误横幅 / 成功文案 + 保存按钮。 */
+@Composable
+private fun FormFooter(
+    saveState: SaveState,
+    message: String?,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+    onSave: () -> Unit,
+) {
+    Column(
+        modifier
+            .fillMaxWidth()
+            .background(AppColors.PageBackground)
+            .padding(horizontal = AppDimens.PagePadding)
+            .padding(top = 10.dp, bottom = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        HorizontalDivider(color = AppColors.Border, thickness = 1.dp)
+        if (saveState == SaveState.ERROR && message != null) {
+            AppErrorState(text = message, onAction = null)
+        } else if (saveState == SaveState.SUCCESS) {
+            Text(
+                "巡检记录已保存",
+                style = MaterialTheme.typography.titleSmall,
+                color = AppColors.SuccessStrong,
+                modifier = Modifier.testTag("save_success_text"),
+            )
+        }
+        AnimatedSaveButton(
+            state = saveState,
+            enabled = enabled,
+            modifier = Modifier.fillMaxWidth().testTag("save"),
+            onClick = onSave,
+        )
     }
 }
 
@@ -651,4 +748,17 @@ internal fun StoredPhoto(name: String, description: String, modifier: Modifier, 
     val image = bitmap
     if (image != null) Image(image, description, modifier, contentScale = scale)
     else Box(modifier, contentAlignment = Alignment.Center) { Text("照片预览") }
+}
+
+
+/** 表单用的最近巡检时间文案。 */
+private fun formRecentLabel(millis: Long): String {
+    val now = java.util.Calendar.getInstance()
+    val target = java.util.Calendar.getInstance().apply { timeInMillis = millis }
+    val pattern = if (
+        now.get(java.util.Calendar.YEAR) == target.get(java.util.Calendar.YEAR) &&
+        now.get(java.util.Calendar.DAY_OF_YEAR) == target.get(java.util.Calendar.DAY_OF_YEAR)
+    ) "今天 HH:mm" else "M/d HH:mm"
+    return java.text.SimpleDateFormat(pattern, java.util.Locale.getDefault())
+        .format(java.util.Date(millis))
 }

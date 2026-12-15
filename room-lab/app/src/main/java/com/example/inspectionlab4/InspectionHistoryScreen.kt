@@ -2,6 +2,8 @@ package com.example.inspectionlab4
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -9,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -33,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import androidx.compose.material3.Icon
 import androidx.compose.foundation.clickable
@@ -288,41 +292,58 @@ fun InspectionDetailScreen(dao: InspectionRecordDao, id: Long, onBack: () -> Uni
             if (item == null) {
                 MessagePanel("正在读取巡检记录…", iconRes = R.drawable.ic_refresh)
             } else {
-                // 顶部状态卡
+                val allRecords by dao.observeAll().collectAsState(initial = null)
+                val photos = item.photos()
+                val history = allRecords.orEmpty()
+                    .filter { it.deviceName == item.deviceName && it.id != item.id }
+                    .sortedByDescending { it.recordedAt }
+
+                // 顶部：状态标签 + 设备名 + 时间 · 巡检员（Figma Detail 头卡）
                 Column(
                     Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(AppDimens.CardCorner))
                         .background(AppColors.Hero)
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                        .padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            item.deviceName,
-                            style = MaterialTheme.typography.titleLarge,
-                            color = AppColors.OnHero,
-                            modifier = Modifier.weight(1f),
-                        )
-                        StatusTag("已完成", TagTone.DONE)
-                    }
+                    StatusTag("已完成", TagTone.DONE)
                     Text(
-                        item.location,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = AppColors.OnHeroSecondary,
+                        item.deviceName,
+                        style = MaterialTheme.typography.titleLarge,
+                        color = AppColors.OnHero,
+                        modifier = Modifier.testTag("detail_device"),
                     )
                     Text(
-                        item.recordedAt.formatTime("yyyy年M月d日 HH:mm"),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = AppColors.OnHeroTertiary,
+                        item.recordedAt.formatTime("M月d日 HH:mm") +
+                            " · " + item.inspectorName.ifBlank { "未填写巡检员" },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = AppColors.OnHeroSecondary,
                     )
                 }
 
                 AppCard {
-                    SectionHeader("巡检信息", iconRes = R.drawable.ic_note)
+                    SectionHeader("设备信息", iconRes = R.drawable.ic_note)
+                    DetailRow("设备名称", item.deviceName)
+                    DetailRow("巡检点", item.location.ifBlank { "未填写" })
+                    DetailRow("记录编号", "#${item.id}")
+                }
+
+                AppCard {
+                    SectionHeader("巡检信息", iconRes = R.drawable.ic_location)
+                    DetailRow("巡检时间", item.recordedAt.formatTime("yyyy年M月d日 HH:mm"))
                     DetailRow("巡检员", item.inspectorName.ifBlank { "未填写" })
                     DetailRow("巡检地址", item.location.ifBlank { "未填写" })
-                    DetailRow("备注", item.note.ifBlank { "无备注" })
+                }
+
+                AppCard {
+                    SectionHeader("备注", iconRes = R.drawable.ic_note)
+                    Text(
+                        item.note.ifBlank { "无备注" },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (item.note.isBlank()) AppColors.TextTertiary else AppColors.TextPrimary,
+                        modifier = Modifier.testTag("detail_note"),
+                    )
                 }
 
                 AppCard {
@@ -331,24 +352,103 @@ fun InspectionDetailScreen(dao: InspectionRecordDao, id: Long, onBack: () -> Uni
                         iconRes = R.drawable.ic_camera,
                         trailing = {
                             Text(
-                                "${item.photos().size} 张",
+                                "${photos.size} / 3",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = AppColors.TextTertiary,
                             )
                         },
                     )
-                    if (item.photos().isEmpty()) {
+                    if (photos.isEmpty()) {
                         Text(
                             "本次巡检未上传照片",
                             style = MaterialTheme.typography.bodySmall,
                             color = AppColors.TextSecondary,
                         )
                     } else {
-                        PhotoStrip(item.photos())
+                        DetailPhotoGrid(photos)
+                    }
+                }
+
+                if (history.isNotEmpty()) {
+                    AppCard {
+                        SectionHeader(
+                            text = "其他巡检记录",
+                            iconRes = R.drawable.ic_nav_history,
+                            trailing = {
+                                Text(
+                                    "${history.size} 条",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = AppColors.TextTertiary,
+                                )
+                            },
+                        )
+                        history.take(5).forEach { other ->
+                            Row(
+                                Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                verticalAlignment = Alignment.Top,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Box(
+                                    Modifier
+                                        .padding(top = 6.dp)
+                                        .size(6.dp)
+                                        .clip(RoundedCornerShape(3.dp))
+                                        .background(AppColors.Primary),
+                                )
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        other.recordedAt.formatTime("M月d日 HH:mm") +
+                                            " · " + other.inspectorName.ifBlank { "未填写" },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = AppColors.TextPrimary,
+                                    )
+                                    Text(
+                                        other.note.ifBlank { "无备注" },
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = AppColors.TextTertiary,
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
         }
+    }
+}
+
+/** 详情页照片网格：两列，点击进入全屏预览。 */
+@Composable
+private fun DetailPhotoGrid(photos: List<String>) {
+    var preview by remember { mutableStateOf<Int?>(null) }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        photos.chunked(2).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { name ->
+                    val index = photos.indexOf(name)
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .aspectRatio(4f / 3f)
+                            .clip(RoundedCornerShape(AppDimens.RadiusMd))
+                            .clickable { preview = index }
+                            .testTag("detail_photo_$index"),
+                    ) {
+                        StoredPhoto(
+                            name = name,
+                            description = "现场照片 ${index + 1}",
+                            modifier = Modifier.fillMaxSize(),
+                            maxSide = 720,
+                            scale = ContentScale.Crop,
+                        )
+                    }
+                }
+                if (row.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+    }
+    preview?.let { start ->
+        PhotoViewer(names = photos, startIndex = start, onClose = { preview = null })
     }
 }
 
