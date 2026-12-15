@@ -16,6 +16,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -44,9 +50,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -56,6 +66,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 
 /** 状态标签色调，只用来区分「已完成 / 待巡检 / 中性」三种信息。 */
 enum class TagTone { DONE, PENDING, NEUTRAL }
@@ -84,11 +95,16 @@ fun AppCard(
             content = body,
         )
     } else {
+        val interaction = remember { MutableInteractionSource() }
         Surface(
             onClick = onClick,
-            modifier = modifier.fillMaxWidth().appShadow(AppShadows.Card, shape),
+            modifier = modifier
+                .fillMaxWidth()
+                .pressScale(interaction)
+                .appShadow(AppShadows.Card, shape),
             shape = shape,
             color = AppColors.CardBackground,
+            interactionSource = interaction,
             content = body,
         )
     }
@@ -189,9 +205,11 @@ fun PrimaryButton(
         AppButtonTone.GHOST -> AppColors.TextSecondary
         else -> Color.White
     }
+    val interaction = remember { MutableInteractionSource() }
     Button(
         onClick = onClick,
         enabled = enabled && !loading,
+        interactionSource = interaction,
         shape = RoundedCornerShape(AppDimens.ButtonCorner),
         colors = ButtonDefaults.buttonColors(
             containerColor = container,
@@ -200,7 +218,7 @@ fun PrimaryButton(
             disabledContentColor = AppColors.TextTertiary,
         ),
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
-        modifier = modifier.heightIn(min = AppDimens.FieldHeight),
+        modifier = modifier.pressScale(interaction).heightIn(min = AppDimens.FieldHeight),
     ) {
         if (loading) {
             CircularProgressIndicator(Modifier.size(16.dp), color = content, strokeWidth = 2.dp)
@@ -646,5 +664,45 @@ fun AppErrorState(
         if (onAction != null) {
             TextButton(onClick = onAction) { Text(actionText, color = AppColors.Primary) }
         }
+    }
+}
+
+
+/**
+ * Figma `.press` 交互：按下缩到 97%，松开弹回（spring），抬起时才触发点击。
+ * 仅用于可点击的卡片/行，避免给静态容器增加无谓的语义与重绘。
+ */
+@Composable
+fun Modifier.pressScale(interactionSource: MutableInteractionSource): Modifier {
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.975f else 1f,
+        animationSpec = spring(dampingRatio = 0.62f, stiffness = 900f),
+        label = "press",
+    )
+    return this.graphicsLayer {
+        scaleX = scale
+        scaleY = scale
+    }
+}
+
+/**
+ * Figma `rise` 入场：淡入 + 从下方 20dp 上移，按 [index] 依次延迟形成错峰。
+ * 系统开启「减少动画」时直接就位。
+ */
+@Composable
+fun Modifier.riseIn(index: Int = 0, distance: Dp = 20.dp): Modifier {
+    val reduceMotion = rememberReduceMotion()
+    val progress = remember { Animatable(if (reduceMotion) 1f else 0f) }
+    LaunchedEffect(Unit) {
+        if (!reduceMotion) {
+            delay((index.coerceAtMost(6) * 55).toLong())
+            progress.animateTo(1f, tween(AppMotion.Base, easing = AppMotion.Ease))
+        }
+    }
+    val offsetPx = with(LocalDensity.current) { distance.toPx() }
+    return this.graphicsLayer {
+        alpha = progress.value
+        translationY = (1f - progress.value) * offsetPx
     }
 }

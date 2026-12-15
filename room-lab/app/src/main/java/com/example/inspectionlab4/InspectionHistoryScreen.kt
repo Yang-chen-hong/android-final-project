@@ -36,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import androidx.compose.material3.Icon
@@ -61,6 +62,7 @@ fun InspectionHistoryScreen(dao: InspectionRecordDao, onOpen: (Long) -> Unit) {
     val records by remember(dao) { dao.observeAll() }.collectAsState(initial = null)
     var query by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableStateOf("all") }
+    var inspector by rememberSaveable { mutableStateOf("all") }
     var dateFilter by rememberSaveable { mutableStateOf("all") }
     var wheelOpen by remember { mutableStateOf(false) }
     var wheelIndex by remember { mutableStateOf(0) }
@@ -80,7 +82,12 @@ fun InspectionHistoryScreen(dao: InspectionRecordDao, onOpen: (Long) -> Unit) {
             record.inspectorName.contains(keyword, ignoreCase = true)
         matchesKeyword && (dateFilter == "all" || day == dateFilter)
     }
-    val filtered = scoped.filter { filter == "all" || it.photos().isNotEmpty() }
+    val inspectorNames = all.map { it.inspectorName.ifBlank { "未设置" } }.distinct()
+    val filtered = scoped.filter { record ->
+        (filter == "all" || record.photos().isNotEmpty()) &&
+            (inspector == "all" || record.inspectorName.ifBlank { "未设置" } == inspector)
+    }
+    val today = sorted.firstOrNull()?.recordedAt?.formatTime("yyyy年M月d日")
     val grouped = filtered.groupBy { it.recordedAt.formatTime("yyyy年M月d日") }
 
     Column(Modifier.fillMaxSize().background(AppColors.PageBackground)) {
@@ -162,11 +169,18 @@ fun InspectionHistoryScreen(dao: InspectionRecordDao, onOpen: (Long) -> Unit) {
                                 tint = AppColors.TextSecondary,
                             )
                             Text(
-                                if (dateFilter == "all") "日期" else dateFilter.takeLast(6),
+                                if (dateFilter == "all") "日期" else dateFilter.substringAfter("年"),
                                 style = MaterialTheme.typography.titleSmall,
                                 color = AppColors.TextSecondary,
                             )
                         }
+                    }
+                    if (inspectorNames.size > 1) {
+                        AppFilterChips(
+                            items = listOf(AppChip("all", "全部巡检员")) + inspectorNames.map { AppChip("i:$it", it) },
+                            selected = if (inspector == "all") "all" else "i:$inspector",
+                            onSelect = { inspector = if (it == "all") "all" else it.removePrefix("i:") },
+                        )
                     }
                 }
             }
@@ -191,24 +205,46 @@ fun InspectionHistoryScreen(dao: InspectionRecordDao, onOpen: (Long) -> Unit) {
                     )
                 }
 
-                else -> grouped.forEach { (day, entries) ->
-                    item(key = "group-$day") {
-                        StackGroup(
-                            title = day,
-                            items = entries,
-                            initiallyExpanded = true,
-                        ) { record ->
-                            TimelineRow(
-                                title = record.deviceName,
-                                subtitle = "${record.location} · ${record.photos().size} 张照片" +
-                                    if (record.inspectorName.isNotBlank()) " · ${record.inspectorName}" else "",
-                                trailing = record.recordedAt.formatTime("HH:mm"),
-                                isFirst = record.id == entries.first().id,
-                                isLast = record.id == entries.last().id,
-                                onClick = { onOpen(record.id) },
-                                modifier = Modifier.testTag("history_${record.id}"),
-                            )
+                else -> {
+                    grouped.forEach { (day, entries) ->
+                        val first = entries.first()
+                        val isToday = day == today
+                        val dayLabel = (if (isToday) "今天" else first.recordedAt.formatTime("EEEE")) +
+                            " · " + first.recordedAt.formatTime("M月d日")
+                        item(key = "group-$day") {
+                            StackGroup(
+                                title = dayLabel,
+                                hint = if (isToday) "今日巡检" else null,
+                                items = entries,
+                                unit = "条",
+                                initiallyExpanded = true,
+                            ) { record ->
+                                TimelineRow(
+                                    title = record.deviceName,
+                                    subtitle = record.location +
+                                        if (record.inspectorName.isNotBlank()) " · ${record.inspectorName}" else "",
+                                    note = record.note.ifBlank {
+                                        "${record.photos().size} 张照片"
+                                    },
+                                    trailing = record.recordedAt.formatTime("HH:mm"),
+                                    thumbnail = record.photos().firstOrNull(),
+                                    badge = "已完成",
+                                    isFirst = record.id == entries.first().id,
+                                    isLast = record.id == entries.last().id,
+                                    onClick = { onOpen(record.id) },
+                                    modifier = Modifier.testTag("history_${record.id}"),
+                                )
+                            }
                         }
+                    }
+                    item {
+                        Text(
+                            "已显示全部 ${filtered.size} 条记录",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = AppColors.TextTertiary,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                        )
                     }
                 }
             }
@@ -226,7 +262,12 @@ fun InspectionHistoryScreen(dao: InspectionRecordDao, onOpen: (Long) -> Unit) {
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text("选择日期", style = MaterialTheme.typography.titleLarge, color = AppColors.TextPrimary)
+                Text("按日期筛选", style = MaterialTheme.typography.titleLarge, color = AppColors.TextPrimary)
+                Text(
+                    "选择要查看的巡检日期，默认展示全部",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = AppColors.TextSecondary,
+                )
                 WheelPicker(
                     items = listOf(WheelItem("全部日期")) + days.map { day ->
                         WheelItem(day, "${all.count { it.recordedAt.formatTime("yyyy年M月d日") == day }} 条")
@@ -234,14 +275,29 @@ fun InspectionHistoryScreen(dao: InspectionRecordDao, onOpen: (Long) -> Unit) {
                     selected = wheelIndex,
                     onSelected = { wheelIndex = it },
                 )
-                PrimaryButton(
-                    text = "确定",
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = {
-                        dateFilter = if (wheelIndex <= 0) "all" else days[wheelIndex - 1]
-                        wheelOpen = false
-                    },
-                )
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    TextButton(
+                        onClick = {
+                            wheelIndex = 0
+                            dateFilter = "all"
+                            wheelOpen = false
+                        },
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text("重置", color = AppColors.TextSecondary)
+                    }
+                    PrimaryButton(
+                        text = "应用",
+                        modifier = Modifier.weight(2f),
+                        onClick = {
+                            dateFilter = if (wheelIndex <= 0) "all" else days[wheelIndex - 1]
+                            wheelOpen = false
+                        },
+                    )
+                }
             }
         }
     }

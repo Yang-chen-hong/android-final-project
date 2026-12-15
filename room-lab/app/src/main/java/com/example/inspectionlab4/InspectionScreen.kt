@@ -89,6 +89,10 @@ fun InspectionScreen(
     var filter by rememberSaveable { mutableStateOf("all") }
     val scope = rememberCoroutineScope()
     var editingInspector by rememberSaveable { mutableStateOf(false) }
+    var settingsOpen by remember { mutableStateOf(false) }
+    if (settingsOpen) {
+        SettingsSheet(onDismiss = { settingsOpen = false })
+    }
     var draftInspector by rememberSaveable { mutableStateOf("") }
 
     val tasks = if (state.phase == LoadPhase.SUCCESS) state.tasks else emptyList()
@@ -141,6 +145,7 @@ fun InspectionScreen(
     ) {
         item {
             HomeHero(
+                onOpenSettings = { settingsOpen = true },
                 inspectorName = inspectorName,
                 editingInspector = editingInspector,
                 draftInspector = draftInspector,
@@ -255,7 +260,7 @@ fun InspectionScreen(
                 } else {
                     item {
                         Column(
-                            Modifier.padding(horizontal = AppDimens.PagePadding),
+                            Modifier.padding(horizontal = AppDimens.PagePadding).riseIn(2),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
                             AppSearchField(
@@ -380,6 +385,7 @@ private fun HomeHero(
     onDraft: (String) -> Unit,
     onToggleEdit: () -> Unit,
     onSaveInspector: () -> Unit,
+    onOpenSettings: () -> Unit,
 ) {
     Box(
         Modifier
@@ -406,6 +412,7 @@ private fun HomeHero(
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Row(
+                Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
@@ -428,7 +435,24 @@ private fun HomeHero(
                     style = MaterialTheme.typography.labelSmall,
                     color = AppColors.OnHeroSecondary,
                     letterSpacing = 2.sp,
+                    modifier = Modifier.weight(1f),
                 )
+                Box(
+                    Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.12f))
+                        .clickable(onClick = onOpenSettings)
+                        .testTag("settings_entry"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_settings),
+                        contentDescription = "设置",
+                        modifier = Modifier.size(18.dp),
+                        tint = AppColors.OnHero,
+                    )
+                }
             }
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("设备巡检", style = MaterialTheme.typography.displaySmall, color = AppColors.OnHero)

@@ -114,12 +114,18 @@ fun TrackScreen() {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "定位与轨迹",
-                style = MaterialTheme.typography.headlineMedium,
-                color = AppColors.TextPrimary,
-                modifier = Modifier.weight(1f)
-            )
+            Column(Modifier.weight(1f)) {
+                Text(
+                    "定位与轨迹",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = AppColors.TextPrimary,
+                )
+                Text(
+                    "真实定位记录的校园巡检路线",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = AppColors.TextSecondary,
+                )
+            }
             StatusTag(
                 text = if (recorder.recording) "记录中" else if (previewId != null) "回看" else "待机",
                 tone = if (recorder.recording) TagTone.DONE else TagTone.NEUTRAL
@@ -129,7 +135,7 @@ fun TrackScreen() {
         Box(
             Modifier
                 .fillMaxWidth()
-                .height(240.dp)
+                .height(300.dp)
                 .clip(RoundedCornerShape(AppDimens.CardCorner))
                 .background(AppColors.Muted)
         ) {
@@ -142,6 +148,24 @@ fun TrackScreen() {
                         .padding(8.dp),
                     style = MaterialTheme.typography.bodySmall,
                     color = AppColors.TextSecondary
+                )
+            }
+            // 地图浮层：距离 / 时长（对应 Figma 轨迹页的浮动统计卡）
+            Row(
+                Modifier
+                    .align(Alignment.TopStart)
+                    .padding(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                TrackFloatStat(
+                    label = "距离",
+                    value = formatDistance(
+                        if (previewId == null) recorder.distanceMeters() else distanceOf(previewPoints)
+                    ),
+                )
+                TrackFloatStat(
+                    label = "时长",
+                    value = formatDuration(if (previewId == null) elapsed else 0L),
                 )
             }
             // 左下状态浮层
@@ -330,6 +354,20 @@ private fun StatItem(label: String, value: String) {
             style = MaterialTheme.typography.labelSmall,
             color = AppColors.TextTertiary
         )
+    }
+}
+
+/** 地图上的浮动统计小卡。 */
+@Composable
+private fun TrackFloatStat(label: String, value: String) {
+    Column(
+        Modifier
+            .clip(RoundedCornerShape(AppDimens.RadiusMd))
+            .background(AppColors.CardBackground.copy(alpha = 0.94f))
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+    ) {
+        Text(label, style = MaterialTheme.typography.labelSmall, color = AppColors.TextTertiary)
+        Text(value, style = MaterialTheme.typography.titleSmall, color = AppColors.TextPrimary)
     }
 }
 

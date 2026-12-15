@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -23,6 +24,7 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -55,6 +57,12 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
+            // 主题：先同步系统深色状态与已保存的模式，再交给 InspectionTheme 计算配色
+            val savedMode by remember { observeTheme(applicationContext) }
+                .collectAsState(initial = null)
+            val systemDark = isSystemInDarkTheme()
+            if (AppTheme.systemDark != systemDark) AppTheme.systemDark = systemDark
+            savedMode?.let { if (AppTheme.mode != it) AppTheme.mode = it }
             InspectionTheme {
                 InspectionApp(InspectionDatabase.get(applicationContext).recordDao())
             }

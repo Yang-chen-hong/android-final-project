@@ -4,6 +4,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -25,54 +27,56 @@ import androidx.compose.ui.unit.sp
  * 新增令牌（Hero / Accent / Info 等）用于后续页面迁移。
  */
 object AppColors {
+    private val dark: Boolean get() = AppTheme.dark
+
     // ---- 品牌绿 ----
-    val Primary = Color(0xFF0E4D45)          // --c-brand
-    val PrimaryDark = Color(0xFF17695D)      // --c-brand2
-    val PrimarySoft = Color(0xFFDCEBE6)      // --c-brandsoft
-    val OnPrimarySoft = Color(0xFF0E4D45)    // --c-brandtext
+    val Primary get() = if (dark) Color(0xFF1B6F61) else Color(0xFF0E4D45)          // --c-brand
+    val PrimaryDark get() = if (dark) Color(0xFF2A8C7A) else Color(0xFF17695D)      // --c-brand2
+    val PrimarySoft get() = if (dark) Color(0xFF16312B) else Color(0xFFDCEBE6)      // --c-brandsoft
+    val OnPrimarySoft get() = if (dark) Color(0xFF86DCC0) else Color(0xFF0E4D45)    // --c-brandtext
 
     /** 首页/详情页深绿头部专用（Figma --c-hero）。 */
-    val Hero = Color(0xFF0E4D45)
-    val OnHero = Color(0xFFFFFFFF)
-    val OnHeroSecondary = Color(0xB3FFFFFF)  // white 70%
-    val OnHeroTertiary = Color(0x99FFFFFF)   // white 60%
+    val Hero get() = if (dark) Color(0xFF12382F) else Color(0xFF0E4D45)
+    val OnHero get() = if (dark) Color(0xFFEAF2EE) else Color(0xFFFFFFFF)
+    val OnHeroSecondary get() = if (dark) Color(0xB3EAF2EE) else Color(0xB3FFFFFF)  // 70%
+    val OnHeroTertiary get() = if (dark) Color(0x99EAF2EE) else Color(0x99FFFFFF)   // 60%
 
     /** 荧光绿强调色（Figma lime / onlime）：头像、图标底、高亮数字。 */
-    val Accent = Color(0xFFC8F169)
-    val OnAccent = Color(0xFF0E3B35)
+    val Accent get() = Color(0xFFC8F169)
+    val OnAccent get() = Color(0xFF0E3B35)
 
     // ---- 背景与容器 ----
-    val PageBackground = Color(0xFFF3F0E8)   // --c-bg
-    val CardBackground = Color(0xFFFFFFFF)   // --c-surface
-    val Muted = Color(0xFFEBE7DC)            // --c-sunk
-    val Border = Color(0xFFE1DCCF)           // --c-line
-    val BorderStrong = Color(0xFFC9C3B4)     // 输入框聚焦前的描边（line 加深）
+    val PageBackground get() = if (dark) Color(0xFF0B1411) else Color(0xFFF3F0E8)   // --c-bg
+    val CardBackground get() = if (dark) Color(0xFF121D19) else Color(0xFFFFFFFF)   // --c-surface
+    val Muted get() = if (dark) Color(0xFF0E1814) else Color(0xFFEBE7DC)            // --c-sunk
+    val Border get() = if (dark) Color(0xFF26352F) else Color(0xFFE1DCCF)           // --c-line
+    val BorderStrong get() = if (dark) Color(0xFF3A4B44) else Color(0xFFC9C3B4)
 
     // ---- 状态 ----
-    val Success = Color(0xFF17714A)          // --c-ok
-    val SuccessSoft = Color(0xFFDCF1E5)      // --c-oksoft
-    val SuccessStrong = Color(0xFF0F5B3B)    // 浅底上的成功文字
+    val Success get() = if (dark) Color(0xFF62D69C) else Color(0xFF17714A)          // --c-ok
+    val SuccessSoft get() = if (dark) Color(0xFF123221) else Color(0xFFDCF1E5)      // --c-oksoft
+    val SuccessStrong get() = if (dark) Color(0xFF8BE6B7) else Color(0xFF0F5B3B)
 
     /** 待巡检：琥珀色系（Figma --c-amber）。 */
-    val Pending = Color(0xFFA85A0A)          // --c-amber（图标、边框、指示条）
-    val PendingSoft = Color(0xFFFBEBD2)      // --c-ambersoft
+    val Pending get() = if (dark) Color(0xFFF0A64E) else Color(0xFFA85A0A)
+    val PendingSoft get() = if (dark) Color(0xFF3A2A12) else Color(0xFFFBEBD2)
     /**
      * 浅橙底上的待巡检文字：#A85A0A on #FBEBD2 仅 4.34:1，不满足 AA 正文标准；
-     * 该加深色用于小字号文字，对比度 5.2:1。
+     * 该加深色用于小字号文字，对比度 5.2:1。深色模式下反向提亮。
      */
-    val PendingStrong = Color(0xFF96500A)
+    val PendingStrong get() = if (dark) Color(0xFFF5B86C) else Color(0xFF96500A)
 
-    val Info = Color(0xFF1D5FA8)             // --c-info
-    val InfoSoft = Color(0xFFE1EEF9)         // --c-infosoft
+    val Info get() = if (dark) Color(0xFF86BDF3) else Color(0xFF1D5FA8)             // --c-info
+    val InfoSoft get() = if (dark) Color(0xFF13293B) else Color(0xFFE1EEF9)         // --c-infosoft
 
-    val Danger = Color(0xFFB3341F)           // --c-danger
-    val DangerSoft = Color(0xFFFBE3DE)       // --c-dangersoft
-    val DangerStrong = Color(0xFF8C2617)     // 浅底上的错误文字
+    val Danger get() = if (dark) Color(0xFFFF8D7C) else Color(0xFFB3341F)           // --c-danger
+    val DangerSoft get() = if (dark) Color(0xFF3B1D18) else Color(0xFFFBE3DE)       // --c-dangersoft
+    val DangerStrong get() = if (dark) Color(0xFFFFA79A) else Color(0xFF8C2617)
 
     // ---- 文字 ----
-    val TextPrimary = Color(0xFF14211E)      // --c-ink
-    val TextSecondary = Color(0xFF4D5C57)    // --c-ink2
-    val TextTertiary = Color(0xFF627068)     // --c-ink3
+    val TextPrimary get() = if (dark) Color(0xFFEAF2EE) else Color(0xFF14211E)      // --c-ink
+    val TextSecondary get() = if (dark) Color(0xFFA9B9B2) else Color(0xFF4D5C57)    // --c-ink2
+    val TextTertiary get() = if (dark) Color(0xFF83948C) else Color(0xFF627068)     // --c-ink3
 }
 
 /**
@@ -121,44 +125,49 @@ fun Modifier.appShadow(elevation: Dp = AppShadows.Card, shape: Shape): Modifier 
     spotColor = Color(0x3814211E),
 )
 
-private val AppColorScheme = lightColorScheme(
-    primary = AppColors.Primary,
-    onPrimary = Color.White,
-    primaryContainer = AppColors.PrimarySoft,
-    onPrimaryContainer = AppColors.OnPrimarySoft,
-    inversePrimary = Color(0xFF86DCC0),
-    secondary = AppColors.PrimaryDark,
-    onSecondary = Color.White,
-    secondaryContainer = AppColors.Muted,
-    onSecondaryContainer = AppColors.TextPrimary,
-    tertiary = AppColors.Success,
-    onTertiary = Color.White,
-    tertiaryContainer = AppColors.SuccessSoft,
-    onTertiaryContainer = AppColors.SuccessStrong,
-    background = AppColors.PageBackground,
-    onBackground = AppColors.TextPrimary,
-    surface = AppColors.CardBackground,
-    onSurface = AppColors.TextPrimary,
-    surfaceVariant = AppColors.Muted,
-    onSurfaceVariant = AppColors.TextSecondary,
-    surfaceTint = AppColors.Primary,
-    inverseSurface = AppColors.TextPrimary,
-    inverseOnSurface = Color(0xFFEAF2EE),
-    error = AppColors.Danger,
-    onError = Color.White,
-    errorContainer = AppColors.DangerSoft,
-    onErrorContainer = AppColors.DangerStrong,
-    outline = AppColors.BorderStrong,
-    outlineVariant = AppColors.Border,
-    scrim = AppColors.TextPrimary,
-    surfaceBright = AppColors.CardBackground,
-    surfaceDim = AppColors.Muted,
-    surfaceContainer = AppColors.CardBackground,
-    surfaceContainerHigh = AppColors.Muted,
-    surfaceContainerHighest = AppColors.Border,
-    surfaceContainerLow = AppColors.CardBackground,
-    surfaceContainerLowest = Color.White,
-)
+@Composable
+private fun appColorScheme(): ColorScheme {
+    val dark = AppTheme.dark
+    val base = if (dark) darkColorScheme() else lightColorScheme()
+    return base.copy(
+        primary = AppColors.Primary,
+        onPrimary = Color.White,
+        primaryContainer = AppColors.PrimarySoft,
+        onPrimaryContainer = AppColors.OnPrimarySoft,
+        inversePrimary = Color(0xFF86DCC0),
+        secondary = AppColors.PrimaryDark,
+        onSecondary = Color.White,
+        secondaryContainer = AppColors.Muted,
+        onSecondaryContainer = AppColors.TextPrimary,
+        tertiary = AppColors.Success,
+        onTertiary = Color.White,
+        tertiaryContainer = AppColors.SuccessSoft,
+        onTertiaryContainer = AppColors.SuccessStrong,
+        background = AppColors.PageBackground,
+        onBackground = AppColors.TextPrimary,
+        surface = AppColors.CardBackground,
+        onSurface = AppColors.TextPrimary,
+        surfaceVariant = AppColors.Muted,
+        onSurfaceVariant = AppColors.TextSecondary,
+        surfaceTint = AppColors.Primary,
+        inverseSurface = AppColors.TextPrimary,
+        inverseOnSurface = Color(0xFFEAF2EE),
+        error = AppColors.Danger,
+        onError = Color.White,
+        errorContainer = AppColors.DangerSoft,
+        onErrorContainer = AppColors.DangerStrong,
+        outline = AppColors.BorderStrong,
+        outlineVariant = AppColors.Border,
+        scrim = AppColors.TextPrimary,
+        surfaceBright = AppColors.CardBackground,
+        surfaceDim = AppColors.Muted,
+        surfaceContainer = AppColors.CardBackground,
+        surfaceContainerHigh = AppColors.Muted,
+        surfaceContainerHighest = AppColors.Border,
+        surfaceContainerLow = AppColors.CardBackground,
+        surfaceContainerLowest = if (dark) Color(0xFF0A120F) else Color.White,
+    )
+}
 
 /**
  * 字号层级：与 Figma `index.css` 的 `.t-*` 工具类对应。
@@ -226,7 +235,7 @@ private val AppShapes = Shapes(
 @Composable
 fun InspectionTheme(content: @Composable () -> Unit) {
     MaterialTheme(
-        colorScheme = AppColorScheme,
+        colorScheme = appColorScheme(),
         typography = AppTypography,
         shapes = AppShapes,
         content = content,
