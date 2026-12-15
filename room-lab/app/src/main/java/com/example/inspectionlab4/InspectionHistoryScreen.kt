@@ -206,8 +206,9 @@ fun InspectionHistoryScreen(dao: InspectionRecordDao, onOpen: (Long) -> Unit) {
                 }
 
                 else -> {
-                    grouped.forEach { (day, entries) ->
+                    grouped.entries.toList().forEachIndexed { groupIndex, (day, entries) ->
                         val first = entries.first()
+                        val filtering = query.isNotBlank() || filter != "all" || dateFilter != "all"
                         val isToday = day == today
                         val dayLabel = (if (isToday) "今天" else first.recordedAt.formatTime("EEEE")) +
                             " · " + first.recordedAt.formatTime("M月d日")
@@ -217,7 +218,10 @@ fun InspectionHistoryScreen(dao: InspectionRecordDao, onOpen: (Long) -> Unit) {
                                 hint = if (isToday) "今日巡检" else null,
                                 items = entries,
                                 unit = "条",
-                                initiallyExpanded = true,
+                                // Figma：第一组默认展开，其余收起；筛选时强制全部展开
+                                initiallyExpanded = groupIndex == 0,
+                                forceOpen = filtering,
+                                gap = 0.dp,
                             ) { record ->
                                 TimelineRow(
                                     title = record.deviceName,
