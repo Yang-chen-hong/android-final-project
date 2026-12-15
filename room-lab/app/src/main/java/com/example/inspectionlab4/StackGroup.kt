@@ -55,9 +55,12 @@ fun <T> StackGroup(
     val rest = items.drop(1)
 
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        // 分组头：标题 + 数量 + 折叠箭头
+        // 分组头：标题 + 数量 + 折叠箭头（只有一条时不提供折叠）
         Row(
-            Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(vertical = 2.dp),
+            Modifier
+                .fillMaxWidth()
+                .then(if (items.size > 1) Modifier.clickable { expanded = !expanded } else Modifier)
+                .padding(vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(title, style = MaterialTheme.typography.titleMedium, color = AppColors.TextPrimary)
@@ -68,14 +71,16 @@ fun <T> StackGroup(
                 color = AppColors.TextTertiary,
             )
             Spacer(Modifier.weight(1f))
-            Icon(
-                painterResource(R.drawable.ic_chevron_down),
-                contentDescription = if (expanded) "收起" else "展开",
-                modifier = Modifier
-                    .height(20.dp)
-                    .graphicsLayer { rotationZ = if (expanded) 180f else 0f },
-                tint = AppColors.TextTertiary,
-            )
+            if (items.size > 1) {
+                Icon(
+                    painterResource(R.drawable.ic_chevron_down),
+                    contentDescription = if (expanded) "收起" else "展开",
+                    modifier = Modifier
+                        .height(20.dp)
+                        .graphicsLayer { rotationZ = if (expanded) 180f else 0f },
+                    tint = AppColors.TextTertiary,
+                )
+            }
         }
 
         // 收起态：首卡 + 两层叠卡边缘
@@ -106,24 +111,26 @@ fun <T> StackGroup(
             }
         }
 
-        // 收起态的展开按钮；展开后改为「收起」
-        Row(
-            Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(vertical = 6.dp),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                if (expanded) "收起" else "展开其余 ${items.size - 1} 台",
-                style = MaterialTheme.typography.titleSmall,
-                color = AppColors.Primary,
-            )
-            Spacer(Modifier.width(4.dp))
-            Icon(
-                painterResource(R.drawable.ic_chevron_down),
-                contentDescription = null,
-                modifier = Modifier.height(16.dp).graphicsLayer { rotationZ = if (expanded) 180f else 0f },
-                tint = AppColors.Primary,
-            )
+        // 收起态的展开按钮；展开后改为「收起」。只有一条时不显示，避免「展开其余 0 台」
+        if (items.size > 1) {
+            Row(
+                Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(vertical = 6.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    if (expanded) "收起" else "展开其余 ${items.size - 1} 台",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = AppColors.Primary,
+                )
+                Spacer(Modifier.width(4.dp))
+                Icon(
+                    painterResource(R.drawable.ic_chevron_down),
+                    contentDescription = null,
+                    modifier = Modifier.height(16.dp).graphicsLayer { rotationZ = if (expanded) 180f else 0f },
+                    tint = AppColors.Primary,
+                )
+            }
         }
     }
 }

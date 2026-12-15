@@ -101,8 +101,18 @@ fun InspectionHistoryScreen(dao: InspectionRecordDao, onOpen: (Long) -> Unit) {
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     HistoryStat("记录总数", all.size.toString(), "条", Modifier.weight(1f))
-                    HistoryStat("最近巡检", sorted.firstOrNull()?.recordedAt?.formatTime("HH:mm") ?: "—", "时间", Modifier.weight(1f))
-                    HistoryStat("日期范围", days.lastOrNull()?.takeLast(6) ?: "—", "起", Modifier.weight(1f))
+                    HistoryStat(
+                        "最近巡检",
+                        sorted.firstOrNull()?.recordedAt?.formatTime("HH:mm") ?: "—",
+                        "",
+                        Modifier.weight(1f),
+                    )
+                    HistoryStat(
+                        "日期范围",
+                        days.lastOrNull()?.substringAfter("年") ?: "—",
+                        "",
+                        Modifier.weight(1f),
+                    )
                 }
             }
 
@@ -244,12 +254,14 @@ private fun HistoryStat(label: String, value: String, unit: String, modifier: Mo
         Spacer(Modifier.height(4.dp))
         Row(verticalAlignment = Alignment.Bottom) {
             Text(value, style = MaterialTheme.typography.titleLarge, color = AppColors.TextPrimary)
-            Text(
-                " $unit",
-                style = MaterialTheme.typography.labelSmall,
-                color = AppColors.TextTertiary,
-                modifier = Modifier.padding(bottom = 2.dp),
-            )
+            if (unit.isNotEmpty()) {
+                Text(
+                    " $unit",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = AppColors.TextTertiary,
+                    modifier = Modifier.padding(bottom = 2.dp),
+                )
+            }
         }
     }
 }
