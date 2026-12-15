@@ -65,17 +65,18 @@ fun InspectionHistoryScreen(dao: InspectionRecordDao, onOpen: (Long) -> Unit) {
     val sorted = all.sortedByDescending { it.recordedAt }
     val days = sorted.map { it.recordedAt.formatTime("yyyy年M月d日") }.distinct()
     val keyword = query.trim()
-    val filtered = sorted.filter { record ->
+    // chips 的计数基于「关键词 + 日期」后的集合，不把「有照片」自身算进去，
+    // 否则选中「有照片」后另一个 chip 的数字会自相矛盾。
+    val scoped = sorted.filter { record ->
         val day = record.recordedAt.formatTime("yyyy年M月d日")
         val matchesKeyword = keyword.isEmpty() ||
             record.deviceName.contains(keyword, ignoreCase = true) ||
             record.location.contains(keyword, ignoreCase = true) ||
             record.note.contains(keyword, ignoreCase = true) ||
             record.inspectorName.contains(keyword, ignoreCase = true)
-        matchesKeyword &&
-            (filter == "all" || record.photos().isNotEmpty()) &&
-            (dateFilter == "all" || day == dateFilter)
+        matchesKeyword && (dateFilter == "all" || day == dateFilter)
     }
+    val filtered = scoped.filter { filter == "all" || it.photos().isNotEmpty() }
     val grouped = filtered.groupBy { it.recordedAt.formatTime("yyyy年M月d日") }
 
     Column(Modifier.fillMaxSize().background(AppColors.PageBackground)) {
@@ -130,8 +131,8 @@ fun InspectionHistoryScreen(dao: InspectionRecordDao, onOpen: (Long) -> Unit) {
                     ) {
                         AppFilterChips(
                             items = listOf(
-                                AppChip("all", "全部", count = all.size),
-                                AppChip("photo", "有照片", count = all.count { it.photos().isNotEmpty() }),
+                                AppChip("all", "全部", count = scoped.size),
+                                AppChip("photo", "有照片", count = scoped.count { it.photos().isNotEmpty() }),
                             ),
                             selected = filter,
                             onSelect = { filter = it },
