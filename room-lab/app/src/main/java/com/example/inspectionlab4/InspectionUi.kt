@@ -1,44 +1,65 @@
 package com.example.inspectionlab4
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.material3.Button
 
 /** 状态标签色调，只用来区分「已完成 / 待巡检 / 中性」三种信息。 */
 enum class TagTone { DONE, PENDING, NEUTRAL }
 
-/** 白底 + 细边框 + 16dp 圆角的统一卡片容器。 */
+/** 白底 + 投影 + 16dp 圆角的统一卡片容器（Figma shadow-card）。 */
 @Composable
 fun AppCard(
     modifier: Modifier = Modifier,
@@ -47,21 +68,28 @@ fun AppCard(
     verticalSpacing: Dp = 10.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val cardColors = CardDefaults.cardColors(containerColor = AppColors.CardBackground)
-    val border = BorderStroke(1.dp, AppColors.Border)
     val shape = RoundedCornerShape(AppDimens.CardCorner)
-    val elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-    val body: @Composable ColumnScope.() -> Unit = {
+    val body: @Composable () -> Unit = {
         Column(
             Modifier.padding(contentPadding),
             verticalArrangement = Arrangement.spacedBy(verticalSpacing),
-            content = content,
-        )
+        ) { content() }
     }
     if (onClick == null) {
-        Card(modifier.fillMaxWidth(), shape = shape, colors = cardColors, border = border, elevation = elevation, content = body)
+        Surface(
+            modifier = modifier.fillMaxWidth().appShadow(AppShadows.Card, shape),
+            shape = shape,
+            color = AppColors.CardBackground,
+            content = body,
+        )
     } else {
-        Card(onClick = onClick, modifier = modifier.fillMaxWidth(), shape = shape, colors = cardColors, border = border, elevation = elevation, content = body)
+        Surface(
+            onClick = onClick,
+            modifier = modifier.fillMaxWidth().appShadow(AppShadows.Card, shape),
+            shape = shape,
+            color = AppColors.CardBackground,
+            content = body,
+        )
     }
 }
 
@@ -101,21 +129,23 @@ fun StatusTag(text: String, tone: TagTone, modifier: Modifier = Modifier) {
     }
     val foreground = when (tone) {
         TagTone.DONE -> AppColors.SuccessStrong
-        TagTone.PENDING -> AppColors.Pending
+        TagTone.PENDING -> AppColors.PendingStrong
         TagTone.NEUTRAL -> AppColors.TextSecondary
     }
     Row(
         modifier
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(999.dp))
             .background(background)
-            .padding(horizontal = 8.dp, vertical = 4.dp),
+            .padding(horizontal = 9.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        if (tone == TagTone.DONE) {
-            Icon(painterResource(R.drawable.ic_check_circle), null, Modifier.size(12.dp), tint = foreground)
+        when (tone) {
+            TagTone.DONE -> Icon(painterResource(R.drawable.ic_check_circle), null, Modifier.size(12.dp), tint = foreground)
+            TagTone.PENDING -> Icon(painterResource(R.drawable.ic_clock), null, Modifier.size(12.dp), tint = foreground)
+            TagTone.NEUTRAL -> Unit
         }
-        Text(text, style = MaterialTheme.typography.labelMedium, color = foreground)
+        Text(text, style = MaterialTheme.typography.labelSmall, color = foreground)
     }
 }
 
@@ -131,7 +161,10 @@ fun IconBadge(iconRes: Int, tint: Color = AppColors.Primary, container: Color = 
     }
 }
 
-/** 主操作按钮：主色、12dp 圆角、52dp 高度，支持加载态防重复点击。 */
+/** 按钮色调：对应 Figma PrimaryButton 的 primary / soft / danger / lime / ghost 变体。 */
+enum class AppButtonTone { PRIMARY, SOFT, DANGER, LIME, GHOST }
+
+/** 主操作按钮：52dp 高度、12dp 圆角，支持加载态防重复点击与多种色调。 */
 @Composable
 fun PrimaryButton(
     text: String,
@@ -139,26 +172,40 @@ fun PrimaryButton(
     enabled: Boolean = true,
     loading: Boolean = false,
     leadingIconRes: Int? = null,
+    tone: AppButtonTone = AppButtonTone.PRIMARY,
     onClick: () -> Unit,
 ) {
+    val container = when (tone) {
+        AppButtonTone.PRIMARY -> AppColors.Primary
+        AppButtonTone.SOFT -> AppColors.PrimarySoft
+        AppButtonTone.DANGER -> AppColors.Danger
+        AppButtonTone.LIME -> AppColors.Accent
+        AppButtonTone.GHOST -> AppColors.Muted
+    }
+    val content = when (tone) {
+        AppButtonTone.SOFT -> AppColors.OnPrimarySoft
+        AppButtonTone.LIME -> AppColors.OnAccent
+        AppButtonTone.GHOST -> AppColors.TextSecondary
+        else -> Color.White
+    }
     Button(
         onClick = onClick,
         enabled = enabled && !loading,
         shape = RoundedCornerShape(AppDimens.ButtonCorner),
         colors = ButtonDefaults.buttonColors(
-            containerColor = AppColors.Primary,
-            contentColor = Color.White,
-            disabledContainerColor = Color(0xFFCBD5E1),
-            disabledContentColor = Color.White,
+            containerColor = container,
+            contentColor = content,
+            disabledContainerColor = AppColors.Muted,
+            disabledContentColor = AppColors.TextTertiary,
         ),
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
         modifier = modifier.heightIn(min = AppDimens.FieldHeight),
     ) {
         if (loading) {
-            CircularProgressIndicator(Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp)
+            CircularProgressIndicator(Modifier.size(16.dp), color = content, strokeWidth = 2.dp)
             Spacer(Modifier.width(8.dp))
         } else if (leadingIconRes != null) {
-            Icon(painterResource(leadingIconRes), null, Modifier.size(18.dp), tint = Color.White)
+            Icon(painterResource(leadingIconRes), null, Modifier.size(18.dp), tint = content)
             Spacer(Modifier.width(8.dp))
         }
         Text(text, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -178,6 +225,11 @@ fun appFieldColors() = OutlinedTextFieldDefaults.colors(
     unfocusedLabelColor = AppColors.TextSecondary,
     disabledLabelColor = AppColors.TextTertiary,
     cursorColor = AppColors.Primary,
+    focusedTextColor = AppColors.TextPrimary,
+    unfocusedTextColor = AppColors.TextPrimary,
+    disabledTextColor = AppColors.TextTertiary,
+    focusedPlaceholderColor = AppColors.TextTertiary,
+    unfocusedPlaceholderColor = AppColors.TextTertiary,
 )
 
 /** 信息行：左侧次要标签 + 右侧主信息，用于表单顶部设备信息区。 */
@@ -241,5 +293,265 @@ fun MessagePanel(
                 )
             }
         }
+    }
+}
+
+/**
+ * 顶部应用栏（Figma AppBar）：返回圆钮 + 标题/副标题 + 右侧操作。
+ * 子页面（填写巡检 / 拍照 / 巡检详情）统一使用。
+ */
+@Composable
+fun AppTopBar(
+    title: String,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    onBack: (() -> Unit)? = null,
+    trailing: @Composable (() -> Unit)? = null,
+) {
+    Row(
+        modifier.fillMaxWidth().padding(horizontal = AppDimens.PagePadding, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        if (onBack != null) {
+            Box(
+                Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(AppColors.Muted)
+                    .clickable(onClick = onBack),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_arrow_back),
+                    contentDescription = "返回",
+                    modifier = Modifier.size(20.dp),
+                    tint = AppColors.TextPrimary,
+                )
+            }
+        }
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleLarge, color = AppColors.TextPrimary)
+            if (subtitle != null) {
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = AppColors.TextSecondary)
+            }
+        }
+        trailing?.invoke()
+    }
+}
+
+/** 搜索框（Figma SearchBar）：46dp 高、Muted 底、12dp 圆角，带清除按钮。 */
+@Composable
+fun AppSearchField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier
+            .fillMaxWidth()
+            .height(46.dp)
+            .clip(RoundedCornerShape(AppDimens.ButtonCorner))
+            .background(AppColors.Muted)
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(painterResource(R.drawable.ic_search), null, Modifier.size(18.dp), tint = AppColors.TextTertiary)
+        Spacer(Modifier.width(8.dp))
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+            if (value.isEmpty()) {
+                Text(placeholder, style = MaterialTheme.typography.bodyMedium, color = AppColors.TextTertiary)
+            }
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodyMedium.copy(color = AppColors.TextPrimary),
+                cursorBrush = SolidColor(AppColors.Primary),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        if (value.isNotEmpty()) {
+            Icon(
+                painterResource(R.drawable.ic_close),
+                contentDescription = "清除",
+                modifier = Modifier.size(18.dp).clip(CircleShape).clickable { onValueChange("") },
+                tint = AppColors.TextTertiary,
+            )
+        }
+    }
+}
+
+/** 筛选芯片数据：value 为筛选键，count 用于展示数量（可空）。 */
+data class AppChip(
+    val value: String,
+    val label: String,
+    val iconRes: Int? = null,
+    val count: Int? = null,
+)
+
+/**
+ * 横向筛选芯片行（Figma FilterChips）：选中即主色实心，未选为白底投影。
+ * 数量由调用方按当前数据实时计算后传入，实现「筛选 → 数量」联动。
+ */
+@Composable
+fun AppFilterChips(
+    items: List<AppChip>,
+    selected: String,
+    onSelect: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items.forEach { item ->
+            val on = item.value == selected
+            Row(
+                Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(if (on) AppColors.Primary else AppColors.CardBackground)
+                    .then(
+                        if (on) Modifier else Modifier.appShadow(2.dp, RoundedCornerShape(999.dp))
+                    )
+                    .clickable { onSelect(item.value) }
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                if (item.iconRes != null) {
+                    Icon(
+                        painterResource(item.iconRes),
+                        null,
+                        Modifier.size(14.dp),
+                        tint = if (on) Color.White else AppColors.TextSecondary,
+                    )
+                }
+                Text(
+                    item.label,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = if (on) Color.White else AppColors.TextSecondary,
+                )
+                if (item.count != null) {
+                    Text(
+                        item.count.toString(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (on) Color.White.copy(alpha = 0.8f) else AppColors.TextTertiary,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** 开关（Figma Switch）：56×32，240ms 弹性滑块。 */
+@Composable
+fun AppSwitch(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    label: String? = null,
+) {
+    val thumb by animateDpAsState(
+        targetValue = if (checked) 24.dp else 0.dp,
+        animationSpec = tween(AppMotion.Base, easing = AppMotion.EaseSpring),
+        label = "switchThumb",
+    )
+    val track by animateColorAsState(
+        targetValue = if (checked) AppColors.PrimaryDark else AppColors.Muted,
+        animationSpec = tween(AppMotion.Base),
+        label = "switchTrack",
+    )
+    Row(
+        modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(
+            Modifier
+                .width(56.dp)
+                .height(32.dp)
+                .clip(CircleShape)
+                .background(track)
+                .border(1.dp, if (checked) Color.Transparent else AppColors.Border, CircleShape)
+                .clickable { onCheckedChange(!checked) },
+        ) {
+            Box(
+                Modifier
+                    .offset(x = 4.dp + thumb, y = 4.dp)
+                    .size(24.dp)
+                    .clip(CircleShape)
+                    .background(Color.White)
+                    .appShadow(2.dp, CircleShape),
+            )
+        }
+        if (label != null) {
+            Text(label, style = MaterialTheme.typography.bodyMedium, color = AppColors.TextPrimary)
+        }
+    }
+}
+
+/** 骨架屏占位卡：加载态使用，避免白屏突兀。 */
+@Composable
+fun SkeletonCard(modifier: Modifier = Modifier, lines: Int = 2) {
+    val transition = rememberInfiniteTransition(label = "skeleton")
+    val alpha by transition.animateFloat(
+        initialValue = 0.35f,
+        targetValue = 0.75f,
+        animationSpec = infiniteRepeatable(tween(800), RepeatMode.Reverse),
+        label = "skeletonAlpha",
+    )
+    AppCard(modifier = modifier) {
+        repeat(lines) { index ->
+            Box(
+                Modifier
+                    .fillMaxWidth(if (index == lines - 1) 0.6f else 1f)
+                    .height(14.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .alpha(alpha)
+                    .background(AppColors.Muted),
+            )
+        }
+    }
+}
+
+/** 轻提示条（Figma Snackbar）：深色底 + 白字。 */
+@Composable
+fun AppSnackbar(text: String, modifier: Modifier = Modifier, isError: Boolean = false) {
+    Row(
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(AppDimens.RadiusMd))
+            .background(if (isError) AppColors.Danger else AppColors.TextPrimary)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(
+            painterResource(if (isError) R.drawable.ic_warning else R.drawable.ic_check_circle),
+            null,
+            Modifier.size(16.dp),
+            tint = Color.White,
+        )
+        Text(text, style = MaterialTheme.typography.bodyMedium, color = Color.White, modifier = Modifier.weight(1f))
+    }
+}
+
+/** 方形图标底托（Figma 设备/入口卡片的图标块）。 */
+@Composable
+fun IconTile(
+    iconRes: Int,
+    modifier: Modifier = Modifier,
+    tint: Color = AppColors.Accent,
+    container: Color = AppColors.Primary,
+    size: Dp = 44.dp,
+    corner: Dp = AppDimens.RadiusMd,
+) {
+    Box(
+        modifier.size(size).clip(RoundedCornerShape(corner)).background(container),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(painterResource(iconRes), null, Modifier.size(size / 2.2f), tint = tint)
     }
 }
