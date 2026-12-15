@@ -42,6 +42,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -553,5 +554,80 @@ fun IconTile(
         contentAlignment = Alignment.Center,
     ) {
         Icon(painterResource(iconRes), null, Modifier.size(size / 2.2f), tint = tint)
+    }
+}
+
+/** 空状态卡：虚线框 + 图标块 + 说明 + 可选操作（对应 Figma `EmptyState`）。 */
+@Composable
+fun AppEmptyState(
+    text: String,
+    modifier: Modifier = Modifier,
+    hint: String? = null,
+    iconRes: Int = R.drawable.ic_search,
+    actionText: String? = null,
+    onAction: (() -> Unit)? = null,
+) {
+    Column(
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(AppDimens.CardCorner))
+            .background(AppColors.PageBackground)
+            .border(
+                width = 1.dp,
+                color = AppColors.Border,
+                shape = RoundedCornerShape(AppDimens.CardCorner),
+            )
+            .padding(horizontal = 20.dp, vertical = 26.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        IconTile(iconRes, tint = AppColors.TextSecondary, container = AppColors.Muted, size = 48.dp)
+        Text(text, style = MaterialTheme.typography.titleMedium, color = AppColors.TextPrimary)
+        if (hint != null) {
+            Text(
+                hint,
+                style = MaterialTheme.typography.bodySmall,
+                color = AppColors.TextSecondary,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            )
+        }
+        if (actionText != null && onAction != null) {
+            TextButton(onClick = onAction) { Text(actionText, color = AppColors.Primary) }
+        }
+    }
+}
+
+/** 错误状态卡：红色描边 + 重试（对应 Figma `ErrorState`）。 */
+@Composable
+fun AppErrorState(
+    text: String,
+    modifier: Modifier = Modifier,
+    actionText: String = "重试",
+    onAction: (() -> Unit)? = null,
+) {
+    Row(
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(AppDimens.CardCorner))
+            .background(AppColors.DangerSoft)
+            .padding(horizontal = 14.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Icon(
+            painterResource(R.drawable.ic_warning),
+            contentDescription = null,
+            modifier = Modifier.size(20.dp),
+            tint = AppColors.Danger,
+        )
+        Text(
+            text,
+            style = MaterialTheme.typography.bodyMedium,
+            color = AppColors.DangerStrong,
+            modifier = Modifier.weight(1f),
+        )
+        if (onAction != null) {
+            TextButton(onClick = onAction) { Text(actionText, color = AppColors.Primary) }
+        }
     }
 }

@@ -48,30 +48,46 @@ fun <T> StackGroup(
     modifier: Modifier = Modifier,
     initiallyExpanded: Boolean = true,
     emptyText: String = "暂无",
+    hint: String? = null,
+    unit: String = "台",
+    forceOpen: Boolean = false,
     itemContent: @Composable (T) -> Unit,
 ) {
     if (items.isEmpty()) return
-    var expanded by rememberSaveable(title) { mutableStateOf(initiallyExpanded) }
+    var expandedState by rememberSaveable(title) { mutableStateOf(initiallyExpanded) }
+    val expanded = forceOpen || expandedState
     val rest = items.drop(1)
 
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        // 分组头：标题 + 数量 + 折叠箭头（只有一条时不提供折叠）
+        // 分组头：标题 + 提示 + 数量胶囊 + 折叠箭头（只有一条时不提供折叠）
         Row(
             Modifier
                 .fillMaxWidth()
-                .then(if (items.size > 1) Modifier.clickable { expanded = !expanded } else Modifier)
+                .then(if (items.size > 1) Modifier.clickable { expandedState = !expandedState } else Modifier)
                 .padding(vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(title, style = MaterialTheme.typography.titleMedium, color = AppColors.TextPrimary)
-            Spacer(Modifier.width(6.dp))
-            Text(
-                "${items.size} 台",
-                style = MaterialTheme.typography.bodySmall,
-                color = AppColors.TextTertiary,
-            )
+            if (hint != null) {
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    hint,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = AppColors.TextTertiary,
+                )
+            }
             Spacer(Modifier.weight(1f))
+            Text(
+                "${items.size} $unit",
+                style = MaterialTheme.typography.labelMedium,
+                color = AppColors.Primary,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(AppColors.PrimarySoft)
+                    .padding(horizontal = 8.dp, vertical = 2.dp),
+            )
             if (items.size > 1) {
+                Spacer(Modifier.width(6.dp))
                 Icon(
                     painterResource(R.drawable.ic_chevron_down),
                     contentDescription = if (expanded) "收起" else "展开",
@@ -111,15 +127,15 @@ fun <T> StackGroup(
             }
         }
 
-        // 收起态的展开按钮；展开后改为「收起」。只有一条时不显示，避免「展开其余 0 台」
-        if (items.size > 1) {
+        // 收起态的展开按钮；展开后改为「收起」。只有一条或强制展开时不显示
+        if (items.size > 1 && !forceOpen) {
             Row(
-                Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(vertical = 6.dp),
+                Modifier.fillMaxWidth().clickable { expandedState = !expandedState }.padding(vertical = 6.dp),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    if (expanded) "收起" else "展开其余 ${items.size - 1} 台",
+                    if (expanded) "收起" else "展开其余 ${items.size - 1} $unit",
                     style = MaterialTheme.typography.titleSmall,
                     color = AppColors.Primary,
                 )

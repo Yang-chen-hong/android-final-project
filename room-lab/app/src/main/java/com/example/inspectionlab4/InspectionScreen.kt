@@ -3,6 +3,7 @@ package com.example.inspectionlab4
 import android.widget.Toast
 import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -30,6 +32,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -40,7 +43,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -48,7 +53,12 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
@@ -88,6 +98,27 @@ fun InspectionScreen(
     val pct = if (total == 0) 0f else done.toFloat() / total
     val flat = query.isNotBlank() || filter != "all"
 
+    // 每台设备最近一次巡检时间（真实 Room 数据，不伪造）
+    val records by remember(recordDao) { recordDao.observeAll() }.collectAsState(initial = null)
+    val lastRecordByTask = remember(records) {
+        records.orEmpty().groupBy { it.taskId }.mapValues { (_, list) ->
+            list.maxByOrNull { it.recordedAt }
+        }
+    }
+
+    // 全部完成 → 2.6s 庆祝横幅（对应 Figma 的 celebrate）
+    var celebrate by remember { mutableStateOf(false) }
+    var previousPending by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(pending, total) {
+        val previous = previousPending
+        if (previous != null && previous > 0 && pending == 0 && total > 0) {
+            celebrate = true
+            delay(2600)
+            celebrate = false
+        }
+        previousPending = pending
+    }
+
     val keyword = query.trim()
     val searched = tasks.filter { task ->
         keyword.isEmpty() ||
@@ -111,10 +142,6 @@ fun InspectionScreen(
         item {
             HomeHero(
                 inspectorName = inspectorName,
-                total = total,
-                done = done,
-                pending = pending,
-                pct = pct,
                 editingInspector = editingInspector,
                 draftInspector = draftInspector,
                 onDraft = { draftInspector = it },
@@ -134,6 +161,30 @@ fun InspectionScreen(
                     }
                 },
             )
+        }
+
+        // 进度浮起卡：与 Figma 一致，向上叠在 Hero 上
+        item {
+            ProgressPanel(
+                room = controller.room,
+                total = total,
+                done = done,
+                pending = pending,
+                pct = pct,
+                modifier = Modifier
+                    .padding(horizontal = AppDimens.PagePadding)
+                    .offset(y = (-36).dp),
+            )
+        }
+
+        // 全部完成时的庆祝横幅（2.6s 自动消失，对应 Figma 的 celebrate）
+        if (celebrate) {
+            item {
+                AppCelebrateBanner(
+                    text = "本轮 $total 台设备全部巡检完成",
+                    modifier = Modifier.padding(horizontal = AppDimens.PagePadding),
+                )
+            }
         }
 
         item {
@@ -159,7 +210,11 @@ fun InspectionScreen(
         when (state.phase) {
             LoadPhase.INITIAL -> item {
                 Box(Modifier.padding(horizontal = AppDimens.PagePadding)) {
-                    MessagePanel(state.message.ifEmpty { "输入教室后查询巡检任务。" })
+                    AppEmptyState(
+                        text = "输入教室后查询",
+                        hint = state.message.ifEmpty { "输入教室编号（例如 A203）后开始查询巡检任务" },
+                        iconRes = R.drawable.ic_search,
+                    )
                 }
             }
 
@@ -169,17 +224,18 @@ fun InspectionScreen(
 
             LoadPhase.EMPTY -> item {
                 Box(Modifier.padding(horizontal = AppDimens.PagePadding)) {
-                    MessagePanel("该教室暂无巡检任务", iconRes = R.drawable.ic_info)
+                    AppEmptyState(
+                        text = "该教室暂无巡检任务",
+                        hint = "换一个教室编号再查询",
+                        iconRes = R.drawable.ic_info,
+                    )
                 }
             }
 
             LoadPhase.ERROR -> item {
                 Box(Modifier.padding(horizontal = AppDimens.PagePadding)) {
-                    MessagePanel(
+                    AppErrorState(
                         text = "查询失败：${state.message}",
-                        isError = true,
-                        iconRes = R.drawable.ic_warning,
-                        actionText = "重试",
                         onAction = { controller.load(retry = true) },
                     )
                 }
@@ -189,7 +245,11 @@ fun InspectionScreen(
                 if (total == 0) {
                     item {
                         Box(Modifier.padding(horizontal = AppDimens.PagePadding)) {
-                            MessagePanel("该教室暂无巡检任务", iconRes = R.drawable.ic_info)
+                            AppEmptyState(
+                                text = "该教室暂无巡检任务",
+                                hint = "换一个教室编号再查询",
+                                iconRes = R.drawable.ic_info,
+                            )
                         }
                     }
                 } else {
@@ -216,10 +276,51 @@ fun InspectionScreen(
                     }
 
                     if (flat) {
+                        item {
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = AppDimens.PagePadding),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    "筛选结果",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = AppColors.TextPrimary,
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    "共 ${shown.size} 台",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = AppColors.TextTertiary,
+                                )
+                                Spacer(Modifier.weight(1f))
+                                Text(
+                                    "清除筛选",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = AppColors.Primary,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .clickable {
+                                            query = ""
+                                            filter = "all"
+                                        }
+                                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                                )
+                            }
+                        }
                         if (shown.isEmpty()) {
                             item {
                                 Box(Modifier.padding(horizontal = AppDimens.PagePadding)) {
-                                    MessagePanel("没有符合条件的设备", iconRes = R.drawable.ic_search)
+                                    AppEmptyState(
+                                        text = "没有符合条件的设备",
+                                        hint = "试试其他关键词或筛选条件",
+                                        actionText = "清除筛选",
+                                        onAction = {
+                                            query = ""
+                                            filter = "all"
+                                        },
+                                    )
                                 }
                             }
                         } else {
@@ -227,6 +328,7 @@ fun InspectionScreen(
                                 TaskCard(
                                     task = task,
                                     done = task.id in recordedTasks,
+                                    recent = lastRecordByTask[task.id]?.let { recentLabel(it.recordedAt) },
                                     modifier = Modifier.padding(horizontal = AppDimens.PagePadding),
                                     onClick = { onOpen(task) },
                                 )
@@ -238,6 +340,7 @@ fun InspectionScreen(
                         item {
                             StackGroup(
                                 title = "待巡检",
+                                hint = "按巡检点顺序",
                                 items = todoTasks,
                                 initiallyExpanded = true,
                                 modifier = Modifier.padding(horizontal = AppDimens.PagePadding),
@@ -248,11 +351,17 @@ fun InspectionScreen(
                         item {
                             StackGroup(
                                 title = "已完成",
+                                hint = "可展开查看",
                                 items = doneTasks,
                                 initiallyExpanded = false,
                                 modifier = Modifier.padding(horizontal = AppDimens.PagePadding),
                             ) { task ->
-                                TaskCard(task = task, done = true, onClick = { onOpen(task) })
+                                TaskCard(
+                                    task = task,
+                                    done = true,
+                                    recent = lastRecordByTask[task.id]?.let { recentLabel(it.recordedAt) },
+                                    onClick = { onOpen(task) },
+                                )
                             }
                         }
                     }
@@ -262,14 +371,10 @@ fun InspectionScreen(
     }
 }
 
-/** 深绿头部：品牌标签、标题、巡检员卡（可就地修改）、进度环与三项统计。 */
+/** 深绿头部：品牌行、标题、巡检员卡（可就地修改）。进度卡浮在下方（见 [ProgressPanel]）。 */
 @Composable
 private fun HomeHero(
     inspectorName: String,
-    total: Int,
-    done: Int,
-    pending: Int,
-    pct: Float,
     editingInspector: Boolean,
     draftInspector: String,
     onDraft: (String) -> Unit,
@@ -280,16 +385,51 @@ private fun HomeHero(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(bottomStart = AppDimens.RadiusXl, bottomEnd = AppDimens.RadiusXl))
-            .background(AppColors.Hero)
-            .padding(horizontal = AppDimens.PagePadding, vertical = 18.dp),
+            .background(AppColors.Hero),
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Text(
-                "CAMPUS ROUNDS",
-                style = MaterialTheme.typography.labelSmall,
-                color = AppColors.OnHeroTertiary,
-                letterSpacing = 2.sp,
-            )
+        // 右上角装饰同心圆（对应 Figma hero 的 SVG 装饰层）
+        Canvas(Modifier.fillMaxSize()) {
+            val center = Offset(size.width - 8.dp.toPx(), 4.dp.toPx())
+            listOf(64.dp, 104.dp, 146.dp).forEachIndexed { index, radius ->
+                drawCircle(
+                    color = Color.White.copy(alpha = 0.11f - index * 0.025f),
+                    radius = radius.toPx(),
+                    center = center,
+                    style = Stroke(width = 1.dp.toPx()),
+                )
+            }
+        }
+        Column(
+            Modifier
+                .padding(horizontal = AppDimens.PagePadding)
+                .padding(top = 18.dp, bottom = 56.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Box(
+                    Modifier
+                        .size(26.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(AppColors.Accent),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_note),
+                        contentDescription = null,
+                        modifier = Modifier.size(15.dp),
+                        tint = AppColors.OnAccent,
+                    )
+                }
+                Text(
+                    "CAMPUS ROUNDS",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = AppColors.OnHeroSecondary,
+                    letterSpacing = 2.sp,
+                )
+            }
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text("设备巡检", style = MaterialTheme.typography.displaySmall, color = AppColors.OnHero)
                 Text(
@@ -404,47 +544,124 @@ private fun HomeHero(
                 }
             }
 
-            if (total > 0) {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(18.dp),
-                ) {
-                    ProgressRing(progress = pct, size = 96.dp, stroke = 9.dp) {
-                        Text(
-                            "${(pct * 100).roundToInt()}%",
-                            style = MaterialTheme.typography.titleLarge,
-                            color = AppColors.OnHero,
-                        )
-                    }
-                    Row(
-                        Modifier.weight(1f),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        HeroStat("已完成", done, AppColors.Accent)
-                        HeroStat("待完成", pending, AppColors.OnHero)
-                        HeroStat("总数", total, AppColors.OnHero)
-                    }
+        }
+    }
+}
+
+/** 浮在 Hero 上的进度卡：环 + 完成率、教室/状态行、三项统计。 */
+@Composable
+private fun ProgressPanel(
+    room: String,
+    total: Int,
+    done: Int,
+    pending: Int,
+    pct: Float,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(AppDimens.RadiusXl)
+    Column(
+        modifier
+            .fillMaxWidth()
+            .appShadow(AppShadows.Float, shape)
+            .clip(shape)
+            .background(AppColors.CardBackground)
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            ProgressRing(
+                progress = pct,
+                size = 104.dp,
+                stroke = 10.dp,
+                trackColor = AppColors.Muted,
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        "${(pct * 100).roundToInt()}%",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = AppColors.TextPrimary,
+                    )
+                    Text(
+                        "完成率",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = AppColors.TextTertiary,
+                    )
+                }
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    if (room.isBlank()) "未选择教室" else "$room · 今日巡检",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = AppColors.TextTertiary,
+                )
+                val status = when {
+                    total == 0 -> "尚未载入设备"
+                    pending == 0 -> "全部完成"
+                    else -> "进行中 · 还有 $pending 台"
+                }
+                val statusColor = when {
+                    total == 0 -> AppColors.TextTertiary
+                    pending == 0 -> AppColors.Success
+                    else -> AppColors.Pending
+                }
+                Text(status, style = MaterialTheme.typography.titleMedium, color = statusColor)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    StatTile("已完成", done, AppColors.Primary, Modifier.weight(1f))
+                    StatTile("待完成", pending, AppColors.PendingStrong, Modifier.weight(1f))
+                    StatTile("总数", total, AppColors.TextPrimary, Modifier.weight(1f))
                 }
             }
         }
     }
 }
 
+/** 进度卡内的统计小格（Figma 的 `bg-sunk` 三格）。 */
 @Composable
-private fun HeroStat(label: String, value: Int, color: Color) {
-    val animated by androidx.compose.animation.core.animateIntAsState(
+private fun StatTile(label: String, value: Int, color: Color, modifier: Modifier = Modifier) {
+    val animated by animateIntAsState(
         targetValue = value,
         animationSpec = tween(600, easing = AppMotion.Ease),
         label = "stat_$label",
     )
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(
-            animated.toString(),
-            style = MaterialTheme.typography.headlineSmall,
-            color = color,
+    Column(
+        modifier
+            .clip(RoundedCornerShape(AppDimens.RadiusMd))
+            .background(AppColors.Muted)
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(animated.toString(), style = MaterialTheme.typography.titleLarge, color = color)
+        Text(label, style = MaterialTheme.typography.labelSmall, color = AppColors.TextTertiary)
+    }
+}
+
+/** 全部完成庆祝横幅（Figma `celebrate`）。 */
+@Composable
+private fun AppCelebrateBanner(text: String, modifier: Modifier = Modifier) {
+    Row(
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(AppDimens.RadiusLg))
+            .background(AppColors.SuccessSoft)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Icon(
+            painterResource(R.drawable.ic_check_circle),
+            contentDescription = null,
+            modifier = Modifier.size(20.dp),
+            tint = AppColors.Success,
         )
-        Text(label, style = MaterialTheme.typography.labelSmall, color = AppColors.OnHeroTertiary)
+        Text(
+            text,
+            style = MaterialTheme.typography.titleSmall,
+            color = AppColors.SuccessStrong,
+            modifier = Modifier.weight(1f),
+        )
     }
 }
 
@@ -458,33 +675,37 @@ private fun QueryCard(
     onCancel: () -> Unit,
 ) {
     AppCard(Modifier.padding(horizontal = AppDimens.PagePadding)) {
-        SectionHeader("查询教室", iconRes = R.drawable.ic_search)
-        OutlinedTextField(
-            value = room,
-            onValueChange = onRoomChange,
-            label = { Text("教室（例如 A203、A204）") },
-            leadingIcon = {
-                Icon(
-                    painterResource(R.drawable.ic_pin),
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                    tint = AppColors.TextTertiary,
-                )
-            },
-            enabled = !loading,
-            singleLine = true,
-            shape = RoundedCornerShape(AppDimens.FieldCorner),
-            colors = appFieldColors(),
-            modifier = Modifier.fillMaxWidth().testTag("room"),
-        )
-        PrimaryButton(
-            text = "查询设备",
-            enabled = !loading && room.isNotBlank(),
-            loading = loading,
-            leadingIconRes = R.drawable.ic_search,
-            modifier = Modifier.fillMaxWidth().testTag("load"),
-            onClick = onQuery,
-        )
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            OutlinedTextField(
+                value = room,
+                onValueChange = onRoomChange,
+                label = { Text("教室（如 A203）") },
+                leadingIcon = {
+                    Icon(
+                        painterResource(R.drawable.ic_pin),
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                        tint = AppColors.TextTertiary,
+                    )
+                },
+                enabled = !loading,
+                singleLine = true,
+                shape = RoundedCornerShape(AppDimens.FieldCorner),
+                colors = appFieldColors(),
+                modifier = Modifier.weight(1f).testTag("room"),
+            )
+            PrimaryButton(
+                text = "查询",
+                enabled = !loading && room.isNotBlank(),
+                loading = loading,
+                modifier = Modifier.testTag("load"),
+                onClick = onQuery,
+            )
+        }
         if (loading) {
             LinearProgressIndicator(
                 Modifier.fillMaxWidth(),
@@ -502,12 +723,13 @@ private fun QueryCard(
     }
 }
 
-/** 设备卡：图标块 + 名称/位置 + 状态胶囊 + 箭头。 */
+/** 设备卡：图标块 + 名称/位置 + 最近巡检 + 状态胶囊 + 箭头。 */
 @Composable
 private fun TaskCard(
     task: InspectionTask,
     done: Boolean,
     modifier: Modifier = Modifier,
+    recent: String? = null,
     onClick: () -> Unit,
 ) {
     val status = if (done) "已完成" else "待巡检"
@@ -540,6 +762,13 @@ private fun TaskCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = AppColors.TextSecondary,
                 )
+                if (recent != null) {
+                    Text(
+                        "最近巡检 $recent",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = AppColors.TextTertiary,
+                    )
+                }
             }
             StatusTag(status, if (done) TagTone.DONE else TagTone.PENDING)
             Icon(
@@ -550,4 +779,15 @@ private fun TaskCard(
             )
         }
     }
+}
+
+/** 最近巡检时间文案：今天显示「今天 HH:mm」，其他日期显示「M/d HH:mm」。 */
+private fun recentLabel(millis: Long): String {
+    val now = Calendar.getInstance()
+    val target = Calendar.getInstance().apply { timeInMillis = millis }
+    val pattern = if (
+        now.get(Calendar.YEAR) == target.get(Calendar.YEAR) &&
+        now.get(Calendar.DAY_OF_YEAR) == target.get(Calendar.DAY_OF_YEAR)
+    ) "今天 HH:mm" else "M/d HH:mm"
+    return SimpleDateFormat(pattern, Locale.getDefault()).format(Date(millis))
 }
