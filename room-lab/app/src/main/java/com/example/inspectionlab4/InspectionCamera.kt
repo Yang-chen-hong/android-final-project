@@ -6,21 +6,23 @@ import android.hardware.Camera
 import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.SurfaceView
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,11 +36,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 
+/**
+ * 相机页（对应 Figma `Camera.tsx` 的视觉）。
+ *
+ * 相机实现保持原样：仍使用系统 `android.hardware.Camera`（已在真机验证通过），
+ * 本次只调整取景框、九宫格、快门与底部的视觉。
+ */
 @Composable
 internal fun InspectionCamera(onBack: () -> Unit, onPhoto: (ByteArray) -> Unit) {
     var camera by remember { mutableStateOf<Camera?>(null) }
@@ -53,16 +62,36 @@ internal fun InspectionCamera(onBack: () -> Unit, onPhoto: (ByteArray) -> Unit) 
     }
 
     DisposableEffect(Unit) { onDispose { releaseCamera() } }
-    Column(Modifier.fillMaxSize().background(AppColors.PageBackground), horizontalAlignment = Alignment.CenterHorizontally) {
-        PageHeading("拍照", onBack)
+
+    Column(Modifier.fillMaxSize().background(Color.Black), horizontalAlignment = Alignment.CenterHorizontally) {
+        // 顶部：返回 + 标题（深色底用白色图标）
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(
+                    painterResource(R.drawable.ic_arrow_back),
+                    contentDescription = "返回",
+                    modifier = Modifier.size(22.dp),
+                    tint = Color.White,
+                )
+            }
+            Text(
+                "拍照",
+                style = MaterialTheme.typography.titleLarge,
+                color = Color.White,
+                modifier = Modifier.weight(1f),
+            )
+        }
+
         Box(
             Modifier
                 .weight(1f)
                 .fillMaxWidth()
                 .padding(horizontal = AppDimens.PagePadding)
-                .padding(top = AppDimens.CardGap)
-                .clip(RoundedCornerShape(AppDimens.CardCorner))
-                .background(Color(0xFF0F172A)),
+                .clip(RoundedCornerShape(20.dp))
+                .background(Color(0xFF0B0F0E)),
         ) {
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
@@ -101,6 +130,22 @@ internal fun InspectionCamera(onBack: () -> Unit, onPhoto: (ByteArray) -> Unit) 
                     }
                 },
             )
+
+            // 九宫格参考线（纯视觉）
+            Canvas(Modifier.fillMaxSize()) {
+                val line = Color.White.copy(alpha = 0.18f)
+                val third = size.width / 3f
+                val thirdH = size.height / 3f
+                repeat(2) { index ->
+                    drawLine(line, androidx.compose.ui.geometry.Offset((index + 1) * third, 0f), androidx.compose.ui.geometry.Offset((index + 1) * third, size.height), strokeWidth = 1.dp.toPx())
+                    drawLine(line, androidx.compose.ui.geometry.Offset(0f, (index + 1) * thirdH), androidx.compose.ui.geometry.Offset(size.width, (index + 1) * thirdH), strokeWidth = 1.dp.toPx())
+                }
+                drawRoundRect(
+                    color = Color.White.copy(alpha = 0.35f),
+                    style = Stroke(2.dp.toPx()),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(12.dp.toPx()),
+                )
+            }
         }
 
         if (error != null) {
@@ -114,54 +159,45 @@ internal fun InspectionCamera(onBack: () -> Unit, onPhoto: (ByteArray) -> Unit) 
         }
 
         Column(
-            Modifier.fillMaxWidth().padding(horizontal = AppDimens.PagePadding, vertical = 14.dp),
+            Modifier.fillMaxWidth().padding(horizontal = AppDimens.PagePadding, vertical = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text(
-                "拍摄后照片会加入本次巡检记录",
-                style = MaterialTheme.typography.bodySmall,
-                color = AppColors.TextSecondary,
-            )
-            Button(
-                enabled = camera != null && !shooting,
-                modifier = Modifier.size(76.dp).testTag("shutter"),
-                shape = CircleShape,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = AppColors.Primary,
-                    contentColor = Color.White,
-                    disabledContainerColor = Color(0xFFCBD5E1),
-                    disabledContentColor = Color.White,
-                ),
-                contentPadding = PaddingValues(0.dp),
-                onClick = {
-                    val activeCamera = camera ?: return@Button
-                    shooting = true
-                    try {
-                        activeCamera.takePicture(null, null) { data, source ->
-                            if (camera === source) photoCallback(data)
+            Box(
+                Modifier
+                    .size(76.dp)
+                    .clip(CircleShape)
+                    .border(4.dp, Color.White, CircleShape)
+                    .clickable(enabled = camera != null && !shooting) {
+                        val activeCamera = camera ?: return@clickable
+                        shooting = true
+                        try {
+                            activeCamera.takePicture(null, null) { data, source ->
+                                if (camera === source) photoCallback(data)
+                            }
+                        } catch (_: Exception) {
+                            releaseCamera()
+                            error = "拍照失败，请返回后重试"
                         }
-                    } catch (_: Exception) {
-                        releaseCamera()
-                        error = "拍照失败，请返回后重试"
                     }
-                },
+                    .testTag("shutter"),
+                contentAlignment = Alignment.Center,
             ) {
                 if (shooting) {
                     CircularProgressIndicator(Modifier.size(26.dp), color = Color.White, strokeWidth = 2.5.dp)
                 } else {
-                    Icon(
-                        painterResource(R.drawable.ic_camera),
-                        contentDescription = "拍照",
-                        modifier = Modifier.size(30.dp),
-                        tint = Color.White,
-                    )
+                    Box(Modifier.size(58.dp).clip(CircleShape).background(Color.White))
                 }
             }
             Text(
-                "拍照",
+                "快门",
                 style = MaterialTheme.typography.labelMedium,
-                color = AppColors.TextSecondary,
+                color = Color.White.copy(alpha = 0.6f),
+            )
+            Text(
+                "拍摄后照片会加入本次巡检记录",
+                style = MaterialTheme.typography.bodySmall,
+                color = Color.White.copy(alpha = 0.5f),
             )
         }
     }

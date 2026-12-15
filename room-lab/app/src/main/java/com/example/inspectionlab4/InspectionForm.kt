@@ -9,6 +9,8 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -41,6 +43,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -55,6 +58,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -63,6 +67,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -72,33 +77,16 @@ import java.util.UUID
 private const val MAX_PHOTOS = 3
 
 /**
- * 统一的页面顶栏：左侧返回图标 + 标题，底部细分割线。
- * 巡检表单、拍照页、记录详情共用。
+ * 统一的页面顶栏（巡检表单、拍照页、记录详情共用）。
+ * 视觉对齐 Figma AppBar：40dp 圆形返回钮 + 标题，背景与页面一致。
  */
 @Composable
 internal fun PageHeading(title: String, onBack: () -> Unit) {
-    Column(Modifier.fillMaxWidth().background(AppColors.CardBackground)) {
-        Row(
-            Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, top = 4.dp, bottom = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            IconButton(onClick = onBack) {
-                Icon(
-                    painterResource(R.drawable.ic_arrow_back),
-                    contentDescription = "返回",
-                    modifier = Modifier.size(22.dp),
-                    tint = AppColors.TextPrimary,
-                )
-            }
-            Text(
-                title,
-                style = MaterialTheme.typography.titleLarge,
-                color = AppColors.TextPrimary,
-            )
-        }
-        HorizontalDivider(thickness = 1.dp, color = AppColors.Border)
-    }
+    AppTopBar(
+        title = title,
+        onBack = onBack,
+        modifier = Modifier.background(AppColors.PageBackground),
+    )
 }
 
 @Composable
@@ -114,6 +102,7 @@ fun InspectionForm(task: InspectionTask, dao: InspectionRecordDao, onBack: () ->
     var cameraOpen by rememberSaveable { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
+    var saveState by remember { mutableStateOf(SaveState.IDLE) }
     val remaining = MAX_PHOTOS - photos.size
 
     fun addPhotos(sources: List<() -> InputStream?>) {
@@ -179,7 +168,7 @@ fun InspectionForm(task: InspectionTask, dao: InspectionRecordDao, onBack: () ->
         return
     }
 
-    Column(Modifier.fillMaxSize().imePadding()) {
+    Column(Modifier.fillMaxSize().background(AppColors.PageBackground).imePadding()) {
         PageHeading("填写巡检", discard)
         Column(
             Modifier
@@ -188,30 +177,45 @@ fun InspectionForm(task: InspectionTask, dao: InspectionRecordDao, onBack: () ->
                 .padding(horizontal = AppDimens.PagePadding, vertical = AppDimens.CardGap),
             verticalArrangement = Arrangement.spacedBy(AppDimens.CardGap),
         ) {
-            // 设备信息区
-            AppCard {
+            // 设备信息区（Figma 深绿主卡）
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(AppDimens.CardCorner))
+                    .background(AppColors.Hero)
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
                 Row(
                     Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    IconBadge(R.drawable.ic_nav_inspection, size = 40.dp)
+                    IconTile(
+                        iconRes = R.drawable.ic_nav_inspection,
+                        tint = AppColors.OnAccent,
+                        container = AppColors.PrimaryDark,
+                        size = 44.dp,
+                    )
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
                             task.deviceName,
                             style = MaterialTheme.typography.titleLarge,
-                            color = AppColors.TextPrimary,
+                            color = AppColors.OnHero,
                         )
                         Text(
                             task.location,
                             style = MaterialTheme.typography.bodySmall,
-                            color = AppColors.TextSecondary,
+                            color = AppColors.OnHeroSecondary,
                         )
                     }
                 }
-                HorizontalDivider(thickness = 1.dp, color = AppColors.Border)
                 Row(
-                    Modifier.fillMaxWidth(),
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(AppDimens.RadiusMd))
+                        .background(Color.White.copy(alpha = 0.10f))
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -219,12 +223,12 @@ fun InspectionForm(task: InspectionTask, dao: InspectionRecordDao, onBack: () ->
                         painterResource(R.drawable.ic_person),
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
-                        tint = AppColors.TextSecondary,
+                        tint = AppColors.OnHeroSecondary,
                     )
                     Text(
                         "巡检员：$inspectorName",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = AppColors.TextPrimary,
+                        color = AppColors.OnHero,
                         modifier = Modifier.weight(1f).testTag("inspector_name"),
                     )
                 }
@@ -264,8 +268,9 @@ fun InspectionForm(task: InspectionTask, dao: InspectionRecordDao, onBack: () ->
                     PhotoActionCard(
                         iconRes = R.drawable.ic_camera,
                         title = "App 内拍照",
-                        subtitle = "调用相机拍摄",
+                        subtitle = "还可添加 $remaining 张",
                         enabled = !busy && remaining > 0,
+                        filled = true,
                         modifier = Modifier.weight(1f),
                         onClick = {
                             if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
@@ -290,11 +295,12 @@ fun InspectionForm(task: InspectionTask, dao: InspectionRecordDao, onBack: () ->
             AppCard {
                 OutlinedTextField(
                     value = note,
-                    onValueChange = { note = it },
+                    onValueChange = { note = it.take(200) },
                     modifier = Modifier.fillMaxWidth().testTag("note"),
                     enabled = !busy,
                     label = { Text("备注") },
                     placeholder = { Text("记录设备状态、异常情况等") },
+                    supportingText = { Text("${note.length} / 200") },
                     minLines = 3,
                     maxLines = 5,
                     shape = RoundedCornerShape(AppDimens.FieldCorner),
@@ -319,18 +325,22 @@ fun InspectionForm(task: InspectionTask, dao: InspectionRecordDao, onBack: () ->
                     colors = appFieldColors(),
                 )
                 Row(
-                    Modifier.fillMaxWidth(),
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(AppDimens.RadiusMd))
+                        .background(AppColors.Muted)
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Icon(
-                        painterResource(R.drawable.ic_my_location),
+                        painterResource(R.drawable.ic_target),
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                         tint = AppColors.TextTertiary,
                     )
                     Text(
-                        "GPS 定位 · 下节课接入",
+                        "定位状态 · 待接入（地址请手动填写）",
                         style = MaterialTheme.typography.bodySmall,
                         color = AppColors.TextSecondary,
                         modifier = Modifier.weight(1f),
@@ -347,13 +357,14 @@ fun InspectionForm(task: InspectionTask, dao: InspectionRecordDao, onBack: () ->
                 )
             }
 
-            PrimaryButton(
-                text = "保存巡检记录",
+            AnimatedSaveButton(
+                state = saveState,
                 enabled = !busy && address.isNotBlank(),
-                loading = busy,
                 modifier = Modifier.fillMaxWidth().testTag("save"),
                 onClick = {
                     busy = true
+                    message = null
+                    saveState = SaveState.SAVING
                     scope.launch {
                         try {
                             val record = InspectionRecord(
@@ -370,13 +381,15 @@ fun InspectionForm(task: InspectionTask, dao: InspectionRecordDao, onBack: () ->
                                 dao.insert(record)
                             }
 
-                            // 保存成功，跳转到详情页面
+                            // 保存成功：先播放成功反馈（对勾 + 粒子），再跳转详情
+                            saveState = SaveState.SUCCESS
+                            delay(AppMotion.SuccessHold.toLong())
                             onSaved(recordId)
                         } catch (error: CancellationException) {
                             throw error
                         } catch (_: Exception) {
+                            saveState = SaveState.ERROR
                             message = "保存失败，请重试"
-                        } finally {
                             busy = false
                         }
                     }
@@ -390,7 +403,7 @@ fun InspectionForm(task: InspectionTask, dao: InspectionRecordDao, onBack: () ->
 /** 三格照片网格：已选照片可预览、删除，空位显示占位格。 */
 @Composable
 private fun PhotoGrid(photos: List<String>, onRemove: (String) -> Unit) {
-    var preview by remember { mutableStateOf<String?>(null) }
+    var previewIndex by remember { mutableStateOf<Int?>(null) }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         repeat(MAX_PHOTOS) { index ->
             val name = photos.getOrNull(index)
@@ -401,39 +414,60 @@ private fun PhotoGrid(photos: List<String>, onRemove: (String) -> Unit) {
                     PhotoTile(
                         name = name,
                         index = index,
-                        onPreview = { preview = name },
+                        onPreview = { previewIndex = index },
                         onRemove = { onRemove(name) },
                     )
                 }
             }
         }
     }
-    preview?.let { name ->
-        AlertDialog(
-            onDismissRequest = { preview = null },
-            text = { StoredPhoto(name, "现场照片预览", Modifier.fillMaxWidth().height(320.dp), 1280, ContentScale.Fit) },
-            confirmButton = { TextButton(onClick = { preview = null }) { Text("关闭") } },
-        )
+    previewIndex?.let { index ->
+        if (index < photos.size) {
+            PhotoViewer(
+                names = photos,
+                startIndex = index,
+                onClose = { previewIndex = null },
+                onDelete = { name ->
+                    previewIndex = null
+                    onRemove(name)
+                },
+            )
+        }
     }
 }
 
 @Composable
 private fun PhotoTile(name: String, index: Int, onPreview: () -> Unit, onRemove: () -> Unit) {
+    val appear = remember(name) { Animatable(0.88f) }
+    LaunchedEffect(name) { appear.animateTo(1f, tween(AppMotion.Base, easing = AppMotion.EaseSpring)) }
     Box(
         Modifier
             .fillMaxSize()
+            .graphicsLayer { scaleX = appear.value; scaleY = appear.value }
             .clip(RoundedCornerShape(AppDimens.FieldCorner))
             .background(AppColors.Muted)
             .clickable(onClick = onPreview),
     ) {
         StoredPhoto(name, "现场照片 ${index + 1}", Modifier.fillMaxSize(), 320)
+        // 左上角序号角标（Figma 照片格右下角序号）
+        Text(
+            "${index + 1}",
+            style = MaterialTheme.typography.labelSmall,
+            color = Color.White,
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(4.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .background(Color(0x8C000000))
+                .padding(horizontal = 5.dp, vertical = 1.dp),
+        )
         Box(
             Modifier
                 .align(Alignment.TopEnd)
                 .padding(4.dp)
-                .size(22.dp)
+                .size(24.dp)
                 .clip(CircleShape)
-                .background(Color(0xCC0F172A))
+                .background(AppColors.TextPrimary)
                 .clickable(onClick = onRemove),
             contentAlignment = Alignment.Center,
         ) {
@@ -441,7 +475,7 @@ private fun PhotoTile(name: String, index: Int, onPreview: () -> Unit, onRemove:
                 painterResource(R.drawable.ic_close),
                 contentDescription = "删除照片",
                 modifier = Modifier.size(13.dp),
-                tint = Color.White,
+                tint = AppColors.PageBackground,
             )
         }
     }
@@ -469,26 +503,38 @@ private fun EmptyPhotoSlot() {
     }
 }
 
-/** 统一的照片操作卡片（拍照 / 相册）。 */
+/** 统一的照片操作卡片（拍照 / 相册）。filled=true 时为 Figma 的主色实心卡。 */
 @Composable
 private fun PhotoActionCard(
     iconRes: Int,
     title: String,
     subtitle: String,
     enabled: Boolean,
+    filled: Boolean = false,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
+    val container = when {
+        !enabled -> AppColors.Muted
+        filled -> AppColors.Primary
+        else -> AppColors.Muted
+    }
+    val titleColor = when {
+        !enabled -> AppColors.TextTertiary
+        filled -> Color.White
+        else -> AppColors.TextPrimary
+    }
+    val subtitleColor = when {
+        !enabled -> AppColors.TextTertiary
+        filled -> Color.White.copy(alpha = 0.75f)
+        else -> AppColors.TextSecondary
+    }
     Card(
         onClick = onClick,
         enabled = enabled,
         modifier = modifier,
-        shape = RoundedCornerShape(AppDimens.BarCorner),
-        colors = CardDefaults.cardColors(
-            containerColor = AppColors.CardBackground,
-            disabledContainerColor = AppColors.Muted,
-        ),
-        border = BorderStroke(1.dp, AppColors.Border),
+        shape = RoundedCornerShape(AppDimens.CardCorner),
+        colors = CardDefaults.cardColors(containerColor = container),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
         Column(
@@ -498,16 +544,24 @@ private fun PhotoActionCard(
         ) {
             IconBadge(
                 iconRes = iconRes,
-                tint = if (enabled) AppColors.Primary else AppColors.TextTertiary,
-                container = if (enabled) AppColors.PrimarySoft else AppColors.Muted,
-                size = 32.dp,
+                tint = when {
+                    !enabled -> AppColors.TextTertiary
+                    filled -> AppColors.OnAccent
+                    else -> AppColors.OnPrimarySoft
+                },
+                container = when {
+                    !enabled -> AppColors.Muted
+                    filled -> AppColors.Accent
+                    else -> AppColors.PrimarySoft
+                },
+                size = 34.dp,
             )
             Text(
                 title,
                 style = MaterialTheme.typography.titleSmall,
-                color = if (enabled) AppColors.TextPrimary else AppColors.TextTertiary,
+                color = titleColor,
             )
-            Text(subtitle, style = MaterialTheme.typography.labelSmall, color = AppColors.TextTertiary)
+            Text(subtitle, style = MaterialTheme.typography.labelSmall, color = subtitleColor)
         }
     }
 }
@@ -533,7 +587,7 @@ private fun savePhoto(context: Context, source: () -> InputStream?): String {
 
 @Composable
 internal fun PhotoStrip(photos: List<String>, onRemove: ((String) -> Unit)? = null) {
-    var selected by remember { mutableStateOf<String?>(null) }
+    var selected by remember { mutableStateOf<Int?>(null) }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         photos.forEachIndexed { index, name ->
             Box(Modifier.weight(1f).aspectRatio(1f)) {
@@ -542,7 +596,7 @@ internal fun PhotoStrip(photos: List<String>, onRemove: ((String) -> Unit)? = nu
                         .fillMaxSize()
                         .clip(RoundedCornerShape(AppDimens.FieldCorner))
                         .background(AppColors.Muted)
-                        .clickable { selected = name },
+                        .clickable { selected = index },
                 ) {
                     StoredPhoto(name, "现场照片 ${index + 1}", Modifier.fillMaxSize(), 320)
                 }
@@ -551,9 +605,9 @@ internal fun PhotoStrip(photos: List<String>, onRemove: ((String) -> Unit)? = nu
                         Modifier
                             .align(Alignment.TopEnd)
                             .padding(4.dp)
-                            .size(22.dp)
+                            .size(24.dp)
                             .clip(CircleShape)
-                            .background(Color(0xCC0F172A))
+                            .background(AppColors.TextPrimary)
                             .clickable { onRemove(name) },
                         contentAlignment = Alignment.Center,
                     ) {
@@ -561,24 +615,27 @@ internal fun PhotoStrip(photos: List<String>, onRemove: ((String) -> Unit)? = nu
                             painterResource(R.drawable.ic_close),
                             contentDescription = "删除照片",
                             modifier = Modifier.size(13.dp),
-                            tint = Color.White,
+                            tint = AppColors.PageBackground,
                         )
                     }
                 }
             }
         }
     }
-    selected?.let { name ->
-        AlertDialog(
-            onDismissRequest = { selected = null },
-            text = { StoredPhoto(name, "现场照片预览", Modifier.fillMaxWidth().height(320.dp), 1280, ContentScale.Fit) },
-            confirmButton = { TextButton(onClick = { selected = null }) { Text("关闭") } },
-        )
+    selected?.let { index ->
+        if (index < photos.size) {
+            PhotoViewer(
+                names = photos,
+                startIndex = index,
+                onClose = { selected = null },
+                onDelete = onRemove?.let { remove -> { name -> selected = null; remove(name) } },
+            )
+        }
     }
 }
 
 @Composable
-private fun StoredPhoto(name: String, description: String, modifier: Modifier, maxSide: Int,
+internal fun StoredPhoto(name: String, description: String, modifier: Modifier, maxSide: Int,
                         scale: ContentScale = ContentScale.Crop) {
     val context = LocalContext.current
     val bitmap by produceState<ImageBitmap?>(null, name, maxSide) {
