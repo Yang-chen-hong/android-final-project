@@ -1,5 +1,6 @@
 package com.example.inspectionlab4
 
+import android.widget.Toast
 import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -19,10 +20,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -30,6 +34,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -39,9 +44,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 /**
@@ -70,6 +77,9 @@ fun InspectionScreen(
 
     var query by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableStateOf("all") }
+    val scope = rememberCoroutineScope()
+    var editingInspector by rememberSaveable { mutableStateOf(false) }
+    var draftInspector by rememberSaveable { mutableStateOf("") }
 
     val tasks = if (state.phase == LoadPhase.SUCCESS) state.tasks else emptyList()
     val total = tasks.size
@@ -98,7 +108,33 @@ fun InspectionScreen(
         contentPadding = PaddingValues(bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        item { HomeHero(inspectorName = inspectorName, total = total, done = done, pending = pending, pct = pct) }
+        item {
+            HomeHero(
+                inspectorName = inspectorName,
+                total = total,
+                done = done,
+                pending = pending,
+                pct = pct,
+                editingInspector = editingInspector,
+                draftInspector = draftInspector,
+                onDraft = { draftInspector = it },
+                onToggleEdit = {
+                    editingInspector = !editingInspector
+                    draftInspector = ""
+                },
+                onSaveInspector = {
+                    val name = draftInspector.trim()
+                    if (name.isNotEmpty()) {
+                        scope.launch {
+                            InspectorNameStore.save(context, name)
+                            editingInspector = false
+                            draftInspector = ""
+                            Toast.makeText(context, "当前巡检员已更新为 $name", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                },
+            )
+        }
 
         item {
             QueryCard(
@@ -226,9 +262,20 @@ fun InspectionScreen(
     }
 }
 
-/** 深绿头部：品牌标签、标题、巡检员卡、进度环与三项统计。 */
+/** 深绿头部：品牌标签、标题、巡检员卡（可就地修改）、进度环与三项统计。 */
 @Composable
-private fun HomeHero(inspectorName: String, total: Int, done: Int, pending: Int, pct: Float) {
+private fun HomeHero(
+    inspectorName: String,
+    total: Int,
+    done: Int,
+    pending: Int,
+    pct: Float,
+    editingInspector: Boolean,
+    draftInspector: String,
+    onDraft: (String) -> Unit,
+    onToggleEdit: () -> Unit,
+    onSaveInspector: () -> Unit,
+) {
     Box(
         Modifier
             .fillMaxWidth()
@@ -252,42 +299,109 @@ private fun HomeHero(inspectorName: String, total: Int, done: Int, pending: Int,
                 )
             }
 
-            // 巡检员卡
-            Row(
+            // 巡检员卡：对应 Figma 的「修改 / 取消」内联编辑
+            Column(
                 Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(AppDimens.RadiusLg))
                     .background(Color.White.copy(alpha = 0.10f))
                     .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Box(
-                    Modifier.size(40.dp).clip(CircleShape).background(AppColors.Accent),
-                    contentAlignment = Alignment.Center,
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    Icon(
-                        painterResource(R.drawable.ic_person),
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp),
-                        tint = AppColors.OnAccent,
-                    )
+                    Box(
+                        Modifier.size(40.dp).clip(CircleShape).background(AppColors.Accent),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            painterResource(R.drawable.ic_person),
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp),
+                            tint = AppColors.OnAccent,
+                        )
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            "当前巡检员",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = AppColors.OnHeroTertiary,
+                        )
+                        Text(
+                            inspectorName.ifBlank { "未设置" },
+                            style = MaterialTheme.typography.titleMedium,
+                            color = AppColors.OnHero,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag("saved_inspector_name"),
+                        )
+                    }
+                    Row(
+                        Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(Color.White.copy(alpha = if (editingInspector) 0.24f else 0.14f))
+                            .clickable(onClick = onToggleEdit)
+                            .padding(horizontal = 12.dp, vertical = 7.dp)
+                            .testTag("edit_inspector_name"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Icon(
+                            painterResource(if (editingInspector) R.drawable.ic_close else R.drawable.ic_edit),
+                            contentDescription = null,
+                            modifier = Modifier.size(14.dp),
+                            tint = AppColors.OnHero,
+                        )
+                        Text(
+                            if (editingInspector) "取消" else "修改",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = AppColors.OnHero,
+                        )
+                    }
                 }
-                Column(Modifier.weight(1f)) {
-                    Text("当前巡检员", style = MaterialTheme.typography.labelSmall, color = AppColors.OnHeroTertiary)
-                    Text(
-                        inspectorName.ifBlank { "未设置" },
-                        style = MaterialTheme.typography.titleMedium,
-                        color = AppColors.OnHero,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                if (editingInspector) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        OutlinedTextField(
+                            value = draftInspector,
+                            onValueChange = onDraft,
+                            placeholder = {
+                                Text(
+                                    "输入巡检员姓名",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = AppColors.OnHeroTertiary,
+                                )
+                            },
+                            singleLine = true,
+                            shape = RoundedCornerShape(AppDimens.RadiusMd),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedTextColor = AppColors.OnHero,
+                                unfocusedTextColor = AppColors.OnHero,
+                                focusedContainerColor = Color.White.copy(alpha = 0.08f),
+                                unfocusedContainerColor = Color.White.copy(alpha = 0.08f),
+                                cursorColor = AppColors.Accent,
+                                focusedBorderColor = AppColors.Accent,
+                                unfocusedBorderColor = Color.White.copy(alpha = 0.35f),
+                            ),
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                            keyboardActions = KeyboardActions(onDone = { onSaveInspector() }),
+                            modifier = Modifier.weight(1f).testTag("inspector_name_input"),
+                        )
+                        PrimaryButton(
+                            text = "保存",
+                            tone = AppButtonTone.LIME,
+                            enabled = draftInspector.isNotBlank(),
+                            modifier = Modifier.testTag("save_inspector_name"),
+                            onClick = onSaveInspector,
+                        )
+                    }
                 }
-                Text(
-                    "可在下方修改",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = AppColors.OnHeroTertiary,
-                )
             }
 
             if (total > 0) {

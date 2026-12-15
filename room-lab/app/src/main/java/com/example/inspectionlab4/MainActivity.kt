@@ -1,6 +1,7 @@
 package com.example.inspectionlab4
 
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -10,7 +11,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.displayCutoutPadding
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -77,6 +79,8 @@ private val bottomNavItems = listOf(
 /** 一次待执行的圆形扩散转场。 */
 private data class PendingReveal(val tab: Int)
 
+private const val TAG = "Reveal"
+
 @Composable
 fun InspectionApp(recordDao: InspectionRecordDao) {
     val scope = rememberCoroutineScope()
@@ -96,14 +100,21 @@ fun InspectionApp(recordDao: InspectionRecordDao) {
     val progress = remember { Animatable(0f) }
 
     /** 抓旧页 → 切页 → 圆形扩散；失败时直接切页，保证导航永远可用。 */
+    val reduceMotion = rememberReduceMotion()
     LaunchedEffect(pending) {
         val request = pending ?: return@LaunchedEffect
+        // 系统关闭动画（无障碍设置）时不做转场，对应 Figma 的 prefers-reduced-motion 分支
+        if (reduceMotion) {
+            tab = request.tab
+            pending = null
+            return@LaunchedEffect
+        }
         val bitmap = runCatching {
             // 等两帧：第一帧完成 capture.record，第二帧取图
             withFrameNanos { }
             withFrameNanos { }
             capture.toImageBitmap()
-        }.getOrNull()
+        }.onFailure { Log.w(TAG, "圆形转场抓帧失败，降级为直接切页", it) }.getOrNull()
         if (bitmap != null) {
             snapshot = bitmap
             tab = request.tab
@@ -118,7 +129,9 @@ fun InspectionApp(recordDao: InspectionRecordDao) {
     }
 
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Column(Modifier.safeDrawingPadding().fillMaxSize()) {
+        // 只避让状态栏/导航栏与刘海；IME 不再参与外壳布局，底部导航因此不会被键盘顶起。
+        // 表单页自己用 imePadding() 处理键盘遮挡（对应 Figma 只调整 footer 内边距）。
+        Column(Modifier.systemBarsPadding().displayCutoutPadding().fillMaxSize()) {
             val selectedTask = task
             val selectedId = detailId
             when {
