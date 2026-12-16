@@ -90,13 +90,13 @@ internal fun InspectionCamera(remaining: Int, onBack: () -> Unit, onPhoto: (Byte
             }
             Text(
                 "拍照",
-                style = MaterialTheme.typography.titleLarge,
+                style = AppText.Section,
                 color = Color.White,
                 modifier = Modifier.weight(1f),
             )
             Text(
                 "还可拍 $remaining 张",
-                style = MaterialTheme.typography.labelMedium,
+                style = AppText.num(AppText.Caption),
                 color = Color.White.copy(alpha = 0.7f),
                 modifier = Modifier.padding(end = 12.dp).testTag("camera_remaining"),
             )
@@ -196,7 +196,7 @@ internal fun InspectionCamera(remaining: Int, onBack: () -> Unit, onPhoto: (Byte
                         .testTag("camera_retake"),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text("重拍", style = MaterialTheme.typography.titleSmall, color = Color.White)
+                    Text("重拍", style = AppText.Button, color = Color.White)
                 }
                 Box(
                     Modifier
@@ -214,7 +214,7 @@ internal fun InspectionCamera(remaining: Int, onBack: () -> Unit, onPhoto: (Byte
                         .testTag("camera_use"),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text("使用照片", style = MaterialTheme.typography.titleSmall, color = AppColors.OnAccent)
+                    Text("使用照片", style = AppText.Button, color = AppColors.OnAccent)
                 }
             }
         }
@@ -256,12 +256,12 @@ internal fun InspectionCamera(remaining: Int, onBack: () -> Unit, onPhoto: (Byte
             }
             Text(
                 "快门",
-                style = MaterialTheme.typography.labelMedium,
+                style = AppText.Label,
                 color = Color.White.copy(alpha = 0.6f),
             )
             Text(
                 "拍摄后照片会加入本次巡检记录",
-                style = MaterialTheme.typography.bodySmall,
+                style = AppText.Caption,
                 color = Color.White.copy(alpha = 0.5f),
             )
         }

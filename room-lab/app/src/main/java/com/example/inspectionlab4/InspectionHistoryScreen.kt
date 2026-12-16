@@ -98,10 +98,10 @@ fun InspectionHistoryScreen(dao: InspectionRecordDao, onOpen: (Long) -> Unit) {
         ) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text("历史记录", style = MaterialTheme.typography.displaySmall, color = AppColors.TextPrimary)
+                    Text("历史记录", style = AppText.Display, color = AppColors.TextPrimary)
                     Text(
                         "查看每次巡检的现场记录与照片",
-                        style = MaterialTheme.typography.bodySmall,
+                        style = AppText.Caption,
                         color = AppColors.TextSecondary,
                     )
                 }
@@ -170,7 +170,7 @@ fun InspectionHistoryScreen(dao: InspectionRecordDao, onOpen: (Long) -> Unit) {
                             )
                             Text(
                                 if (dateFilter == "all") "日期" else dateFilter.substringAfter("年"),
-                                style = MaterialTheme.typography.titleSmall,
+                                style = AppText.ButtonSmall,
                                 color = AppColors.TextSecondary,
                             )
                         }
@@ -244,7 +244,7 @@ fun InspectionHistoryScreen(dao: InspectionRecordDao, onOpen: (Long) -> Unit) {
                     item {
                         Text(
                             "已显示全部 ${filtered.size} 条记录",
-                            style = MaterialTheme.typography.labelMedium,
+                            style = AppText.num(AppText.Caption),
                             color = AppColors.TextTertiary,
                             textAlign = TextAlign.Center,
                             modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
@@ -266,10 +266,10 @@ fun InspectionHistoryScreen(dao: InspectionRecordDao, onOpen: (Long) -> Unit) {
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text("按日期筛选", style = MaterialTheme.typography.titleLarge, color = AppColors.TextPrimary)
+                Text("按日期筛选", style = AppText.Title, color = AppColors.TextPrimary)
                 Text(
                     "选择要查看的巡检日期，默认展示全部",
-                    style = MaterialTheme.typography.bodySmall,
+                    style = AppText.Caption,
                     color = AppColors.TextSecondary,
                 )
                 WheelPicker(
@@ -315,16 +315,16 @@ private fun HistoryStat(label: String, value: String, unit: String, modifier: Mo
             .background(AppColors.CardBackground)
             .padding(horizontal = 12.dp, vertical = 10.dp),
     ) {
-        Text(label, style = MaterialTheme.typography.labelSmall, color = AppColors.TextTertiary)
-        Spacer(Modifier.height(4.dp))
+        Text(label, style = AppText.Caption, color = AppColors.TextSecondary)
+        Spacer(Modifier.height(3.dp))
         Row(verticalAlignment = Alignment.Bottom) {
-            Text(value, style = MaterialTheme.typography.titleLarge, color = AppColors.TextPrimary)
+            Text(value, style = AppText.metric(22f), color = AppColors.TextPrimary)
             if (unit.isNotEmpty()) {
                 Text(
                     " $unit",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = AppColors.TextTertiary,
-                    modifier = Modifier.padding(bottom = 2.dp),
+                    style = AppText.UnitSans,
+                    color = AppColors.TextSecondary,
+                    modifier = Modifier.padding(bottom = 3.dp),
                 )
             }
         }
@@ -370,14 +370,14 @@ fun InspectionDetailScreen(dao: InspectionRecordDao, id: Long, onBack: () -> Uni
                     StatusTag("已完成", TagTone.DONE)
                     Text(
                         item.deviceName,
-                        style = MaterialTheme.typography.titleLarge,
+                        style = AppText.Title,
                         color = AppColors.OnHero,
                         modifier = Modifier.testTag("detail_device"),
                     )
                     Text(
                         item.recordedAt.formatTime("M月d日 HH:mm") +
                             " · " + item.inspectorName.ifBlank { "未填写巡检员" },
-                        style = MaterialTheme.typography.bodySmall,
+                        style = AppText.num(AppText.Caption),
                         color = AppColors.OnHeroSecondary,
                     )
                 }
@@ -400,7 +400,7 @@ fun InspectionDetailScreen(dao: InspectionRecordDao, id: Long, onBack: () -> Uni
                     SectionHeader("备注", iconRes = R.drawable.ic_note)
                     Text(
                         item.note.ifBlank { "无备注" },
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = AppText.Body,
                         color = if (item.note.isBlank()) AppColors.TextTertiary else AppColors.TextPrimary,
                         modifier = Modifier.testTag("detail_note"),
                     )
@@ -413,7 +413,7 @@ fun InspectionDetailScreen(dao: InspectionRecordDao, id: Long, onBack: () -> Uni
                         trailing = {
                             Text(
                                 "${photos.size} / 3",
-                                style = MaterialTheme.typography.labelMedium,
+                                style = AppText.metric(12f),
                                 color = AppColors.TextTertiary,
                             )
                         },
@@ -421,7 +421,7 @@ fun InspectionDetailScreen(dao: InspectionRecordDao, id: Long, onBack: () -> Uni
                     if (photos.isEmpty()) {
                         Text(
                             "本次巡检未上传照片",
-                            style = MaterialTheme.typography.bodySmall,
+                            style = AppText.Caption,
                             color = AppColors.TextSecondary,
                         )
                     } else {
@@ -437,7 +437,7 @@ fun InspectionDetailScreen(dao: InspectionRecordDao, id: Long, onBack: () -> Uni
                             trailing = {
                                 Text(
                                     "${history.size} 条",
-                                    style = MaterialTheme.typography.labelMedium,
+                                    style = AppText.num(AppText.Caption),
                                     color = AppColors.TextTertiary,
                                 )
                             },
@@ -459,12 +459,12 @@ fun InspectionDetailScreen(dao: InspectionRecordDao, id: Long, onBack: () -> Uni
                                     Text(
                                         other.recordedAt.formatTime("M月d日 HH:mm") +
                                             " · " + other.inspectorName.ifBlank { "未填写" },
-                                        style = MaterialTheme.typography.bodySmall,
+                                        style = AppText.num(AppText.Caption),
                                         color = AppColors.TextPrimary,
                                     )
                                     Text(
                                         other.note.ifBlank { "无备注" },
-                                        style = MaterialTheme.typography.labelMedium,
+                                        style = AppText.Caption,
                                         color = AppColors.TextTertiary,
                                     )
                                 }
@@ -517,13 +517,13 @@ private fun DetailRow(label: String, value: String) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
         Text(
             label,
-            style = MaterialTheme.typography.bodySmall,
+            style = AppText.Caption,
             color = AppColors.TextSecondary,
             modifier = Modifier.width(72.dp),
         )
         Text(
             value,
-            style = MaterialTheme.typography.bodyMedium,
+            style = AppText.Compact,
             color = AppColors.TextPrimary,
             modifier = Modifier.weight(1f),
         )

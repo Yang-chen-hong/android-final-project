@@ -41,7 +41,7 @@ fun InspectorNameSettings(modifier: Modifier = Modifier) {
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
             "当前巡检员：$savedName",
-            style = MaterialTheme.typography.titleMedium,
+            style = AppText.Card,
             color = AppColors.TextPrimary,
             modifier = Modifier.fillMaxWidth().testTag("saved_inspector_name"),
         )

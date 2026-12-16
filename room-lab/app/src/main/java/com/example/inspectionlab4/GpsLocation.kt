@@ -197,7 +197,7 @@ fun GpsStatusCard(state: GpsState, modifier: Modifier = Modifier) {
         )
         Text(
             title,
-            style = MaterialTheme.typography.bodySmall,
+            style = AppText.Caption,
             color = textColor,
             modifier = Modifier.weight(1f).testTag("gps_status"),
         )
@@ -209,7 +209,7 @@ fun GpsStatusCard(state: GpsState, modifier: Modifier = Modifier) {
             Text(
                 if (state.phase == GpsPhase.OK) "重定位" else "定位",
                 color = AppColors.Primary,
-                style = MaterialTheme.typography.labelLarge,
+                style = AppText.ButtonSmall,
             )
         }
     }

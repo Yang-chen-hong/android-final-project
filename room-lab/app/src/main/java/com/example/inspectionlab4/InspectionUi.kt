@@ -128,7 +128,7 @@ fun SectionHeader(
         }
         Text(
             text,
-            style = MaterialTheme.typography.titleMedium,
+            style = AppText.Section,
             color = AppColors.TextPrimary,
             modifier = Modifier.weight(1f),
         )
@@ -162,7 +162,7 @@ fun StatusTag(text: String, tone: TagTone, modifier: Modifier = Modifier) {
             TagTone.PENDING -> Icon(painterResource(R.drawable.ic_clock), null, Modifier.size(12.dp), tint = foreground)
             TagTone.NEUTRAL -> Unit
         }
-        Text(text, style = MaterialTheme.typography.labelSmall, color = foreground)
+        Text(text, style = AppText.CaptionBold, color = foreground)
     }
 }
 
@@ -227,7 +227,7 @@ fun PrimaryButton(
             Icon(painterResource(leadingIconRes), null, Modifier.size(18.dp), tint = content)
             Spacer(Modifier.width(8.dp))
         }
-        Text(text, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(text, style = AppText.Button, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -257,13 +257,13 @@ fun InfoRow(label: String, value: String, modifier: Modifier = Modifier, labelWi
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
         Text(
             label,
-            style = MaterialTheme.typography.bodySmall,
+            style = AppText.Caption,
             color = AppColors.TextSecondary,
             modifier = Modifier.width(labelWidth),
         )
         Text(
             value,
-            style = MaterialTheme.typography.bodyMedium,
+            style = AppText.Value,
             color = AppColors.TextPrimary,
             modifier = Modifier.weight(1f),
         )
@@ -296,14 +296,14 @@ fun MessagePanel(
             Icon(painterResource(iconRes), null, Modifier.size(16.dp), tint = accent)
             Text(
                 text,
-                style = MaterialTheme.typography.bodySmall,
+                style = AppText.Caption,
                 color = if (isError) Color(0xFF991B1B) else AppColors.OnPrimarySoft,
                 modifier = Modifier.weight(1f),
             )
             if (actionText != null && onAction != null) {
                 Text(
                     actionText,
-                    style = MaterialTheme.typography.labelLarge,
+                    style = AppText.ButtonSmall,
                     color = accent,
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
@@ -350,9 +350,9 @@ fun AppTopBar(
             }
         }
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleLarge, color = AppColors.TextPrimary)
+            Text(title, style = AppText.Section, color = AppColors.TextPrimary)
             if (subtitle != null) {
-                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = AppColors.TextSecondary)
+                Text(subtitle, style = AppText.Caption, color = AppColors.TextSecondary)
             }
         }
         trailing?.invoke()
@@ -380,13 +380,13 @@ fun AppSearchField(
         Spacer(Modifier.width(8.dp))
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
             if (value.isEmpty()) {
-                Text(placeholder, style = MaterialTheme.typography.bodyMedium, color = AppColors.TextTertiary)
+                Text(placeholder, style = AppText.Placeholder, color = AppColors.TextTertiary)
             }
             BasicTextField(
                 value = value,
                 onValueChange = onValueChange,
                 singleLine = true,
-                textStyle = MaterialTheme.typography.bodyMedium.copy(color = AppColors.TextPrimary),
+                textStyle = AppText.Field.copy(color = AppColors.TextPrimary),
                 cursorBrush = SolidColor(AppColors.Primary),
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -449,13 +449,13 @@ fun AppFilterChips(
                 }
                 Text(
                     item.label,
-                    style = MaterialTheme.typography.titleSmall,
+                    style = AppText.ButtonSmall,
                     color = if (on) Color.White else AppColors.TextSecondary,
                 )
                 if (item.count != null) {
                     Text(
                         item.count.toString(),
-                        style = MaterialTheme.typography.labelSmall,
+                        style = AppText.metric(11.5f),
                         color = if (on) Color.White.copy(alpha = 0.8f) else AppColors.TextTertiary,
                     )
                 }
@@ -506,7 +506,7 @@ fun AppSwitch(
             )
         }
         if (label != null) {
-            Text(label, style = MaterialTheme.typography.bodyMedium, color = AppColors.TextPrimary)
+            Text(label, style = AppText.Value, color = AppColors.TextPrimary)
         }
     }
 }
@@ -559,11 +559,11 @@ fun AppSnackbar(
             Modifier.size(16.dp),
             tint = Color.White,
         )
-        Text(text, style = MaterialTheme.typography.bodyMedium, color = Color.White, modifier = Modifier.weight(1f))
+        Text(text, style = AppText.Compact, color = Color.White, modifier = Modifier.weight(1f))
         if (actionText != null && onAction != null) {
             Text(
                 actionText,
-                style = MaterialTheme.typography.titleSmall,
+                style = AppText.Button,
                 color = AppColors.Accent,
                 modifier = Modifier
                     .clip(RoundedCornerShape(999.dp))
@@ -617,11 +617,11 @@ fun AppEmptyState(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         IconTile(iconRes, tint = AppColors.TextSecondary, container = AppColors.Muted, size = 48.dp)
-        Text(text, style = MaterialTheme.typography.titleMedium, color = AppColors.TextPrimary)
+        Text(text, style = AppText.Card, color = AppColors.TextPrimary)
         if (hint != null) {
             Text(
                 hint,
-                style = MaterialTheme.typography.bodySmall,
+                style = AppText.Caption,
                 color = AppColors.TextSecondary,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             )
@@ -657,7 +657,7 @@ fun AppErrorState(
         )
         Text(
             text,
-            style = MaterialTheme.typography.bodyMedium,
+            style = AppText.Compact,
             color = AppColors.DangerStrong,
             modifier = Modifier.weight(1f),
         )

@@ -214,12 +214,12 @@ fun InspectionForm(task: InspectionTask, dao: InspectionRecordDao, onBack: () ->
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
                             task.deviceName,
-                            style = MaterialTheme.typography.titleLarge,
+                            style = AppText.Title,
                             color = AppColors.OnHero,
                         )
                         Text(
                             task.location,
-                            style = MaterialTheme.typography.bodySmall,
+                            style = AppText.Caption,
                             color = AppColors.OnHeroSecondary,
                         )
                     }
@@ -241,14 +241,14 @@ fun InspectionForm(task: InspectionTask, dao: InspectionRecordDao, onBack: () ->
                     )
                     Text(
                         "巡检员：$inspectorName",
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = AppText.Value,
                         color = AppColors.OnHero,
                         modifier = Modifier.weight(1f).testTag("inspector_name"),
                     )
                 }
                 Text(
                     lastRecord?.let { "上次巡检 ${formRecentLabel(it.recordedAt)}" } ?: "该设备暂无巡检记录",
-                    style = MaterialTheme.typography.labelMedium,
+                    style = AppText.Caption,
                     color = AppColors.OnHeroTertiary,
                     modifier = Modifier.testTag("last_record"),
                 )
@@ -262,7 +262,7 @@ fun InspectionForm(task: InspectionTask, dao: InspectionRecordDao, onBack: () ->
                     trailing = {
                         Text(
                             "${photos.size} / $MAX_PHOTOS",
-                            style = MaterialTheme.typography.labelLarge,
+                            style = AppText.metric(13f),
                             color = if (remaining == 0) AppColors.SuccessStrong else AppColors.TextSecondary,
                             modifier = Modifier.testTag("photo_count"),
                         )
@@ -281,7 +281,7 @@ fun InspectionForm(task: InspectionTask, dao: InspectionRecordDao, onBack: () ->
                 if (remaining == 0) {
                     Text(
                         "已达到 $MAX_PHOTOS 张上限，删除后可重新添加",
-                        style = MaterialTheme.typography.bodySmall,
+                        style = AppText.Caption,
                         color = AppColors.TextSecondary,
                     )
                 }
@@ -314,6 +314,21 @@ fun InspectionForm(task: InspectionTask, dao: InspectionRecordDao, onBack: () ->
 
             // 备注 / 地址 / 定位状态
             AppCard {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(
+                            painterResource(R.drawable.ic_note),
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                            tint = AppColors.PrimaryDark,
+                        )
+                        Text("备注", style = AppText.Section, color = AppColors.TextPrimary)
+                        Text("选填", style = AppText.Caption, color = AppColors.TextTertiary)
+                    }
+                    Spacer(Modifier.height(8.dp))
                 OutlinedTextField(
                     value = note,
                     onValueChange = { value ->
@@ -341,12 +356,13 @@ fun InspectionForm(task: InspectionTask, dao: InspectionRecordDao, onBack: () ->
                         .offset(x = noteShake.value.dp)
                         .testTag("note"),
                     enabled = !busy,
-                    label = { Text("备注") },
-                    placeholder = { Text("记录设备状态、异常情况等") },
+                    textStyle = AppText.Field,
+                    placeholder = { Text("记录设备状态、异常情况等", style = AppText.Placeholder) },
                     supportingText = {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 "${note.length} / $MAX_NOTE",
+                                style = AppText.num(AppText.Caption),
                                 color = when {
                                     note.length >= MAX_NOTE -> AppColors.Danger
                                     note.length >= MAX_NOTE - 20 -> AppColors.PendingStrong
@@ -364,12 +380,17 @@ fun InspectionForm(task: InspectionTask, dao: InspectionRecordDao, onBack: () ->
                     shape = RoundedCornerShape(AppDimens.FieldCorner),
                     colors = appFieldColors(),
                 )
+                }
+
+                Text("巡检地址", style = AppText.CaptionMedium, color = AppColors.TextSecondary)
+                Spacer(Modifier.height(6.dp))
                 OutlinedTextField(
                     value = address,
                     onValueChange = { address = it },
                     modifier = Modifier.fillMaxWidth().testTag("address"),
                     enabled = !busy,
-                    label = { Text("巡检地址") },
+                    textStyle = AppText.Field,
+                    placeholder = { Text("填写巡检地址", style = AppText.Placeholder) },
                     singleLine = true,
                     leadingIcon = {
                         Icon(
@@ -483,7 +504,7 @@ private fun FormFooter(
         } else if (saveState == SaveState.SUCCESS) {
             Text(
                 "巡检记录已保存",
-                style = MaterialTheme.typography.titleSmall,
+                style = AppText.ButtonSmall,
                 color = AppColors.SuccessStrong,
                 modifier = Modifier.testTag("save_success_text"),
             )
@@ -549,7 +570,7 @@ private fun PhotoTile(name: String, index: Int, onPreview: () -> Unit, onRemove:
         // 左上角序号角标（Figma 照片格右下角序号）
         Text(
             "${index + 1}",
-            style = MaterialTheme.typography.labelSmall,
+            style = AppText.metric(11f),
             color = Color.White,
             modifier = Modifier
                 .align(Alignment.BottomStart)
@@ -596,7 +617,7 @@ private fun EmptyPhotoSlot() {
             tint = AppColors.TextTertiary,
         )
         Spacer(Modifier.height(4.dp))
-        Text("待添加", style = MaterialTheme.typography.labelSmall, color = AppColors.TextTertiary)
+        Text("待添加", style = AppText.Caption, color = AppColors.TextTertiary)
     }
 }
 
@@ -655,10 +676,10 @@ private fun PhotoActionCard(
             )
             Text(
                 title,
-                style = MaterialTheme.typography.titleSmall,
+                style = AppText.Button,
                 color = titleColor,
             )
-            Text(subtitle, style = MaterialTheme.typography.labelSmall, color = subtitleColor)
+            Text(subtitle, style = AppText.Caption, color = subtitleColor)
         }
     }
 }

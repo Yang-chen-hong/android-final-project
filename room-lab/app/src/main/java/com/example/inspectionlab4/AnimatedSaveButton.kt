@@ -119,7 +119,7 @@ fun AnimatedSaveButton(
                         Spacer(Modifier.width(8.dp))
                         Text(
                             if (state == SaveState.ERROR) "保存失败，点击重试" else label,
-                            style = MaterialTheme.typography.titleMedium,
+                            style = AppText.Button,
                             color = Color.White,
                         )
                     }

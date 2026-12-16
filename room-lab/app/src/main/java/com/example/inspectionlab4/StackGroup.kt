@@ -87,11 +87,14 @@ fun <T> StackGroup(
         label = "stackPeek",
     )
     val bringIntoView = remember { BringIntoViewRequester() }
-    LaunchedEffect(expanded) {
-        if (expanded) {
+    // 只有「用户主动展开」才自动滚动；首屏默认展开时滚动会把页面标题顶出屏幕
+    var pendingReveal by remember(title) { mutableStateOf(false) }
+    LaunchedEffect(expanded, pendingReveal) {
+        if (expanded && pendingReveal) {
             // 等高度展开完成后把新卡片带进视口，否则新内容只会出现在屏幕之外
             delay(complexDuration.toLong() + 80L)
             runCatching { bringIntoView.bringIntoView() }
+            pendingReveal = false
         }
     }
 
@@ -104,23 +107,28 @@ fun <T> StackGroup(
         Row(
             Modifier
                 .fillMaxWidth()
-                .then(if (items.size > 1) Modifier.clickable { expandedState = !expandedState } else Modifier)
+                .then(
+                    if (items.size > 1) Modifier.clickable {
+                        pendingReveal = true
+                        expandedState = !expandedState
+                    } else Modifier,
+                )
                 .padding(vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(title, style = MaterialTheme.typography.titleMedium, color = AppColors.TextPrimary)
+            Text(title, style = AppText.Section, color = AppColors.TextPrimary)
             if (hint != null) {
                 Spacer(Modifier.width(6.dp))
                 Text(
                     hint,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = AppText.Caption,
                     color = AppColors.TextTertiary,
                 )
             }
             Spacer(Modifier.weight(1f))
             Text(
                 "${items.size} $unit",
-                style = MaterialTheme.typography.labelMedium,
+                style = AppText.num(AppText.Caption, androidx.compose.ui.text.font.FontWeight.Bold),
                 color = AppColors.Primary,
                 modifier = Modifier
                     .clip(RoundedCornerShape(999.dp))
@@ -225,14 +233,17 @@ fun <T> StackGroup(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .clickable { expandedState = !expandedState }
+                    .clickable {
+                        pendingReveal = true
+                        expandedState = !expandedState
+                    }
                     .padding(vertical = 6.dp),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     if (expanded) "收起" else "展开其余 ${items.size - 1} $unit",
-                    style = MaterialTheme.typography.titleSmall,
+                    style = AppText.ButtonSmall,
                     color = AppColors.Primary,
                 )
                 Spacer(Modifier.width(4.dp))

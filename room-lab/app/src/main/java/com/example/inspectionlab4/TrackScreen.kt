@@ -117,12 +117,12 @@ fun TrackScreen() {
             Column(Modifier.weight(1f)) {
                 Text(
                     "定位与轨迹",
-                    style = MaterialTheme.typography.headlineMedium,
+                    style = AppText.Display,
                     color = AppColors.TextPrimary,
                 )
                 Text(
                     "真实定位记录的校园巡检路线",
-                    style = MaterialTheme.typography.bodySmall,
+                    style = AppText.Caption,
                     color = AppColors.TextSecondary,
                 )
             }
@@ -146,7 +146,7 @@ fun TrackScreen() {
                     modifier = Modifier
                         .align(Alignment.Center)
                         .padding(8.dp),
-                    style = MaterialTheme.typography.bodySmall,
+                    style = AppText.Caption,
                     color = AppColors.TextSecondary
                 )
             }
@@ -187,7 +187,7 @@ fun TrackScreen() {
                 Spacer(Modifier.width(6.dp))
                 Text(
                     text = if (previewId != null) "正在回看历史轨迹" else recorder.message,
-                    style = MaterialTheme.typography.labelMedium,
+                    style = AppText.Caption,
                     color = AppColors.TextSecondary
                 )
             }
@@ -256,7 +256,7 @@ fun TrackScreen() {
 
         Text(
             "历史轨迹（点击回看）",
-            style = MaterialTheme.typography.titleMedium,
+            style = AppText.Section,
             color = AppColors.TextPrimary
         )
 
@@ -290,12 +290,12 @@ fun TrackScreen() {
                     OutlinedTextField(
                         value = trackName,
                         onValueChange = { trackName = it },
-                        label = { Text("轨迹名称") },
+                        label = { Text("轨迹名称", style = AppText.CaptionMedium) },
                         singleLine = true
                     )
                     Text(
                         "共 ${recorder.points.size} 个采样点，${formatDistance(recorder.distanceMeters())}",
-                        style = MaterialTheme.typography.bodySmall
+                        style = AppText.num(AppText.Caption)
                     )
                 }
             },
@@ -346,12 +346,12 @@ private fun StatItem(label: String, value: String) {
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             value,
-            style = MaterialTheme.typography.titleLarge,
+            style = AppText.metric(21f),
             color = AppColors.TextPrimary
         )
         Text(
             label,
-            style = MaterialTheme.typography.labelSmall,
+            style = AppText.Caption,
             color = AppColors.TextTertiary
         )
     }
@@ -366,8 +366,8 @@ private fun TrackFloatStat(label: String, value: String) {
             .background(AppColors.CardBackground.copy(alpha = 0.94f))
             .padding(horizontal = 10.dp, vertical = 6.dp),
     ) {
-        Text(label, style = MaterialTheme.typography.labelSmall, color = AppColors.TextTertiary)
-        Text(value, style = MaterialTheme.typography.titleSmall, color = AppColors.TextPrimary)
+        Text(label, style = AppText.Caption, color = AppColors.TextSecondary)
+        Text(value, style = AppText.metric(18f), color = AppColors.TextPrimary, modifier = Modifier.padding(top = 2.dp))
     }
 }
 
@@ -398,13 +398,13 @@ private fun TrackRow(
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     track.name,
-                    style = MaterialTheme.typography.titleSmall,
+                    style = AppText.Card,
                     color = AppColors.TextPrimary
                 )
                 Text(
                     "${trackTimeFormat.format(Date(track.startedAt))} · ${track.pointCount} 点 · " +
                         formatDistance(track.distanceMeters) + " · ${track.inspector}",
-                    style = MaterialTheme.typography.bodySmall,
+                    style = AppText.num(AppText.Caption),
                     color = AppColors.TextSecondary
                 )
             }

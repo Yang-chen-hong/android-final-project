@@ -76,7 +76,7 @@ fun PhotoViewer(
             ) {
                 Text(
                     "${pagerState.currentPage + 1} / ${names.size}",
-                    style = MaterialTheme.typography.titleMedium,
+                    style = AppText.num(AppText.ButtonSmall),
                     color = Color.White,
                     modifier = Modifier.weight(1f).padding(start = 8.dp),
                 )

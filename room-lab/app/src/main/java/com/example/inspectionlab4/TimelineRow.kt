@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
@@ -108,7 +109,7 @@ fun TimelineRow(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     title,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = AppText.Card,
                     color = AppColors.TextPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -120,14 +121,14 @@ fun TimelineRow(
                 if (trailing != null) {
                     Text(
                         trailing,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = AppColors.TextTertiary,
+                        style = AppText.num(AppText.Caption, FontWeight.SemiBold),
+                        color = AppColors.TextSecondary,
                     )
                 }
             }
             Text(
                 subtitle,
-                style = MaterialTheme.typography.bodySmall,
+                style = AppText.Caption,
                 color = AppColors.TextSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -136,7 +137,7 @@ fun TimelineRow(
             if (note != null) {
                 Text(
                     note,
-                    style = MaterialTheme.typography.labelMedium,
+                    style = AppText.num(AppText.Caption),
                     color = AppColors.TextTertiary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

@@ -69,10 +69,10 @@ fun SettingsSheet(onDismiss: () -> Unit) {
                 .padding(bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("设置", style = MaterialTheme.typography.titleLarge, color = AppColors.TextPrimary)
+            Text("设置", style = AppText.Title, color = AppColors.TextPrimary)
             Text(
                 "外观",
-                style = MaterialTheme.typography.labelSmall,
+                style = AppText.Label,
                 color = AppColors.TextSecondary,
                 modifier = Modifier.padding(top = 4.dp),
             )
@@ -97,7 +97,7 @@ fun SettingsSheet(onDismiss: () -> Unit) {
             }
             Text(
                 "深色模式会即时应用到全部页面，选择会保存在本机。",
-                style = MaterialTheme.typography.labelMedium,
+                style = AppText.Caption,
                 color = AppColors.TextTertiary,
             )
 
@@ -105,10 +105,10 @@ fun SettingsSheet(onDismiss: () -> Unit) {
 
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text("校园设备巡检", style = MaterialTheme.typography.titleSmall, color = AppColors.TextPrimary)
+                    Text("校园设备巡检", style = AppText.Card, color = AppColors.TextPrimary)
                     Text(
                         "版本 $versionName · 数据保存在本机 Room 数据库",
-                        style = MaterialTheme.typography.labelMedium,
+                        style = AppText.num(AppText.Caption),
                         color = AppColors.TextTertiary,
                     )
                 }
@@ -148,7 +148,7 @@ private fun ThemeCard(
         )
         Text(
             label,
-            style = MaterialTheme.typography.labelLarge,
+            style = AppText.ButtonSmall,
             color = if (selected) AppColors.OnHero else AppColors.TextSecondary,
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(top = 6.dp),

@@ -290,19 +290,19 @@ fun InspectionScreen(
                             ) {
                                 Text(
                                     "筛选结果",
-                                    style = MaterialTheme.typography.titleMedium,
+                                    style = AppText.Card,
                                     color = AppColors.TextPrimary,
                                 )
                                 Spacer(Modifier.width(8.dp))
                                 Text(
                                     "共 ${shown.size} 台",
-                                    style = MaterialTheme.typography.bodySmall,
+                                    style = AppText.Caption,
                                     color = AppColors.TextTertiary,
                                 )
                                 Spacer(Modifier.weight(1f))
                                 Text(
                                     "清除筛选",
-                                    style = MaterialTheme.typography.labelLarge,
+                                    style = AppText.ButtonSmall,
                                     color = AppColors.Primary,
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(999.dp))
@@ -432,9 +432,8 @@ private fun HomeHero(
                 }
                 Text(
                     "CAMPUS ROUNDS",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = AppColors.OnHeroSecondary,
-                    letterSpacing = 2.sp,
+                    style = AppText.Eyebrow,
+                    color = AppColors.Accent,
                     modifier = Modifier.weight(1f),
                 )
                 Box(
@@ -455,10 +454,10 @@ private fun HomeHero(
                 }
             }
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("设备巡检", style = MaterialTheme.typography.displaySmall, color = AppColors.OnHero)
+                Text("设备巡检", style = AppText.Display, color = AppColors.OnHero)
                 Text(
                     "校园设备巡检 · 选择教室后查询任务",
-                    style = MaterialTheme.typography.bodySmall,
+                    style = AppText.Caption,
                     color = AppColors.OnHeroSecondary,
                 )
             }
@@ -491,12 +490,12 @@ private fun HomeHero(
                     Column(Modifier.weight(1f)) {
                         Text(
                             "当前巡检员",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = AppColors.OnHeroTertiary,
+                            style = AppText.Caption,
+                            color = AppColors.OnHeroSecondary,
                         )
                         Text(
                             inspectorName.ifBlank { "未设置" },
-                            style = MaterialTheme.typography.titleMedium,
+                            style = AppText.Card,
                             color = AppColors.OnHero,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -521,7 +520,7 @@ private fun HomeHero(
                         )
                         Text(
                             if (editingInspector) "取消" else "修改",
-                            style = MaterialTheme.typography.labelMedium,
+                            style = AppText.ButtonSmall,
                             color = AppColors.OnHero,
                         )
                     }
@@ -538,10 +537,11 @@ private fun HomeHero(
                             placeholder = {
                                 Text(
                                     "输入巡检员姓名",
-                                    style = MaterialTheme.typography.bodyMedium,
+                                    style = AppText.Placeholder,
                                     color = AppColors.OnHeroTertiary,
                                 )
                             },
+                            textStyle = AppText.Field,
                             singleLine = true,
                             shape = RoundedCornerShape(AppDimens.RadiusMd),
                             colors = OutlinedTextFieldDefaults.colors(
@@ -603,23 +603,32 @@ private fun ProgressPanel(
                 trackColor = AppColors.Muted,
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        "${(pct * 100).roundToInt()}%",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = AppColors.TextPrimary,
-                    )
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text(
+                            (pct * 100).roundToInt().toString(),
+                            style = AppText.metric(28f),
+                            color = AppColors.TextPrimary,
+                        )
+                        Text(
+                            "%",
+                            style = AppText.MetricUnit,
+                            color = AppColors.TextSecondary,
+                            modifier = Modifier.padding(bottom = 3.dp),
+                        )
+                    }
                     Text(
                         "完成率",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = AppColors.TextTertiary,
+                        style = AppText.Caption,
+                        color = AppColors.TextSecondary,
+                        modifier = Modifier.padding(top = 2.dp),
                     )
                 }
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(
                     if (room.isBlank()) "未选择教室" else "$room · 今日巡检",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = AppColors.TextTertiary,
+                    style = AppText.Caption,
+                    color = AppColors.TextSecondary,
                 )
                 val status = when {
                     total == 0 -> "尚未载入设备"
@@ -631,7 +640,7 @@ private fun ProgressPanel(
                     pending == 0 -> AppColors.Success
                     else -> AppColors.Pending
                 }
-                Text(status, style = MaterialTheme.typography.titleMedium, color = statusColor)
+                Text(status, style = AppText.Section, color = statusColor)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     StatTile("已完成", done, AppColors.Primary, Modifier.weight(1f))
                     StatTile("待完成", pending, AppColors.PendingStrong, Modifier.weight(1f))
@@ -657,8 +666,8 @@ private fun StatTile(label: String, value: Int, color: Color, modifier: Modifier
             .padding(horizontal = 8.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(animated.toString(), style = MaterialTheme.typography.titleLarge, color = color)
-        Text(label, style = MaterialTheme.typography.labelSmall, color = AppColors.TextTertiary)
+        Text(animated.toString(), style = AppText.metric(21f), color = color)
+        Text(label, style = AppText.Caption, color = AppColors.TextSecondary, modifier = Modifier.padding(top = 1.dp))
     }
 }
 
@@ -682,7 +691,7 @@ private fun AppCelebrateBanner(text: String, modifier: Modifier = Modifier) {
         )
         Text(
             text,
-            style = MaterialTheme.typography.titleSmall,
+            style = AppText.ButtonSmall,
             color = AppColors.SuccessStrong,
             modifier = Modifier.weight(1f),
         )
@@ -707,7 +716,8 @@ private fun QueryCard(
             OutlinedTextField(
                 value = room,
                 onValueChange = onRoomChange,
-                label = { Text("教室（如 A203）") },
+                label = { Text("教室（如 A203）", style = AppText.CaptionMedium) },
+                textStyle = AppText.FieldMono,
                 leadingIcon = {
                     Icon(
                         painterResource(R.drawable.ic_pin),
@@ -776,20 +786,20 @@ private fun TaskCard(
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(
                     task.deviceName,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = AppText.Card,
                     color = AppColors.TextPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     task.location,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = AppText.Caption,
                     color = AppColors.TextSecondary,
                 )
                 if (recent != null) {
                     Text(
                         "最近巡检 $recent",
-                        style = MaterialTheme.typography.labelSmall,
+                        style = AppText.num(AppText.Caption),
                         color = AppColors.TextTertiary,
                     )
                 }

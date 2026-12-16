@@ -253,7 +253,10 @@ private fun AppBottomBar(current: Int, onSelect: (Int, Offset) -> Unit) {
                     )
                 },
                 label = {
-                    Text(item.label, style = MaterialTheme.typography.labelMedium)
+                    Text(
+                        item.label,
+                        style = if (current == item.index) AppText.NavLabelActive else AppText.NavLabel,
+                    )
                 },
                 alwaysShowLabel = true,
                 colors = NavigationBarItemDefaults.colors(

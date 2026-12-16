@@ -100,7 +100,7 @@ fun WheelPicker(
                 ) {
                     Text(
                         text = if (item.sub != null) "${item.label}  ${item.sub}" else item.label,
-                        style = MaterialTheme.typography.titleMedium,
+                        style = AppText.Card,
                         color = if (absDistance == 0) AppColors.TextPrimary else AppColors.TextSecondary,
                     )
                 }
