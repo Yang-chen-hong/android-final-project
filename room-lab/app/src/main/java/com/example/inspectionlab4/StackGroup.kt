@@ -65,12 +65,19 @@ fun <T> StackGroup(
     unit: String = "台",
     forceOpen: Boolean = false,
     gap: Dp = 10.dp,
+    /** 受控展开态：由调用方持有（如历史页按日期保存），跨 LazyColumn 回收后仍保留；null 时用内部 state。 */
+    expandedState: Boolean? = null,
+    onExpandedChange: ((Boolean) -> Unit)? = null,
+    /** 内部 state 的记忆 key（默认用 title）；受控时可不传。 */
+    stateKey: Any? = null,
     itemContent: @Composable (T) -> Unit,
 ) {
     if (items.isEmpty()) return
     // 与 Figma 一致：离开页面后状态重置（Figma 中 Home 卸载后 StackGroup 回到 defaultOpen）
-    var expandedState by remember(title) { mutableStateOf(initiallyExpanded) }
-    val expanded = forceOpen || expandedState
+    var internalExpanded by remember(stateKey ?: title) { mutableStateOf(initiallyExpanded) }
+    // forceOpen 期间（如历史页筛选态）整组恒为展开，不提供折叠入口，避免「点了组头没反应、清筛选后又突然收起」。
+    val toggleEnabled = items.size > 1 && !forceOpen
+    val expanded = forceOpen || (expandedState ?: internalExpanded)
     val rest = items.drop(1)
     val reduceMotion = rememberReduceMotion()
     val baseDuration = if (reduceMotion) 0 else AppMotion.Base
@@ -88,7 +95,12 @@ fun <T> StackGroup(
     )
     val bringIntoView = remember { BringIntoViewRequester() }
     // 只有「用户主动展开」才自动滚动；首屏默认展开时滚动会把页面标题顶出屏幕
-    var pendingReveal by remember(title) { mutableStateOf(false) }
+    var pendingReveal by remember(stateKey ?: title) { mutableStateOf(false) }
+    val onToggle: () -> Unit = {
+        pendingReveal = true
+        val next = !(expandedState ?: internalExpanded)
+        if (onExpandedChange != null) onExpandedChange(next) else internalExpanded = next
+    }
     LaunchedEffect(expanded, pendingReveal) {
         if (expanded && pendingReveal) {
             // 等高度展开完成后把新卡片带进视口，否则新内容只会出现在屏幕之外
@@ -108,10 +120,7 @@ fun <T> StackGroup(
             Modifier
                 .fillMaxWidth()
                 .then(
-                    if (items.size > 1) Modifier.clickable {
-                        pendingReveal = true
-                        expandedState = !expandedState
-                    } else Modifier,
+                    if (toggleEnabled) Modifier.clickable(onClick = onToggle) else Modifier,
                 )
                 .padding(vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -229,14 +238,11 @@ fun <T> StackGroup(
         }
 
         // 展开 / 收起按钮；只有一条或强制展开时不显示
-        if (items.size > 1 && !forceOpen) {
+        if (toggleEnabled) {
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .clickable {
-                        pendingReveal = true
-                        expandedState = !expandedState
-                    }
+                    .clickable(onClick = onToggle)
                     .padding(vertical = 6.dp),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,

@@ -1,6 +1,5 @@
 package com.example.inspectionlab4
 
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -19,7 +18,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -40,7 +38,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -118,7 +115,7 @@ private fun noteHasIssue(note: String): Boolean {
  * - 行样式为 Figma 记录卡（TimelineRow），点击进入详情
  * - 日期筛选：ModalBottomSheet + WheelPicker（惯性滑动 + 吸附）
  */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun InspectionHistoryScreen(dao: InspectionRecordDao, onOpen: (Long) -> Unit) {
     val records by remember(dao) { dao.observeAll() }.collectAsState(initial = null)
@@ -178,8 +175,8 @@ fun InspectionHistoryScreen(dao: InspectionRecordDao, onOpen: (Long) -> Unit) {
     val expandedByDay: Map<String, Boolean> = groups.mapIndexed { index, entry ->
         entry.key to (expandedOverrides[entry.key] ?: (hasFilter || index == 0))
     }.toMap()
-    // 页脚据实统计：有收起的分组时不再声称「已显示全部」。
-    val visibleCount = groups.sumOf { (day, entries) -> if (expandedByDay[day] == true) entries.size else 0 }
+    // 页脚据实统计：收起的日期组仍会露出首卡（叠卡），所以按「展开全组 / 仅首卡」计数。
+    val visibleCount = groups.sumOf { (day, entries) -> if (expandedByDay[day] == true) entries.size else 1 }
     val allGroupsExpanded = visibleCount == filtered.size
 
     Column(Modifier.fillMaxSize().background(AppColors.PageBackground)) {
@@ -301,7 +298,6 @@ fun InspectionHistoryScreen(dao: InspectionRecordDao, onOpen: (Long) -> Unit) {
                 else -> {
                     groups.forEachIndexed { groupIndex, (day, entries) ->
                         val first = entries.first()
-                        val expanded = expandedByDay[day] ?: (groupIndex == 0)
                         val isToday = day == todayKey
                         val isYesterday = day == yesterdayKey
                         val label = when {
@@ -310,21 +306,20 @@ fun InspectionHistoryScreen(dao: InspectionRecordDao, onOpen: (Long) -> Unit) {
                             else -> day.substringAfter("年")
                         }
                         val caption = first.recordedAt.formatTime("EEE")
-                        stickyHeader(key = "group-$day") {
-                            HistoryGroupHeader(
-                                label = label,
-                                caption = caption,
-                                count = entries.size,
-                                expanded = expanded,
-                                // 有筛选时分组恒为展开态：此时点组头只写覆盖值会让组头看着「没反应」，
-                                // 清空筛选后又突然收起。因此筛选期间禁用组头折叠，保持语义一致。
-                                togglable = !hasFilter,
-                                onToggle = { expandedOverrides[day] = !expanded },
+                        // 与巡检页一致：每个日期组是一叠卡，收起时只露首卡 + 两层叠卡边缘，
+                        // 展开时其余记录逐张滑出。有筛选时整组恒展开（StackGroup 的 forceOpen）。
+                        item(key = "group-$day") {
+                            StackGroup(
+                                title = label,
+                                hint = caption,
+                                items = entries,
+                                unit = "条",
+                                initiallyExpanded = groupIndex == 0,
+                                forceOpen = hasFilter,
+                                expandedState = expandedByDay[day],
+                                onExpandedChange = { expandedOverrides[day] = it },
                                 modifier = Modifier.testTag("history_group_$day"),
-                            )
-                        }
-                        if (expanded) {
-                            items(entries, key = { it.id }) { record ->
+                            ) { record ->
                                 TimelineRow(
                                     title = record.deviceName,
                                     subtitle = record.location +
@@ -410,51 +405,6 @@ fun InspectionHistoryScreen(dao: InspectionRecordDao, onOpen: (Long) -> Unit) {
                     )
                 }
             }
-        }
-    }
-}
-
-/**
- * 吸顶日期组头：今天 / 昨天 / M月d日 + 周几 + 条数 + 36dp 展开/收起按钮。
- * 背景必须不透明以遮挡滚到其下方的行。
- */
-@Composable
-private fun HistoryGroupHeader(
-    label: String,
-    caption: String,
-    count: Int,
-    expanded: Boolean,
-    onToggle: () -> Unit,
-    modifier: Modifier = Modifier,
-    togglable: Boolean = true,
-) {
-    Row(
-        modifier
-            .fillMaxWidth()
-            .background(AppColors.PageBackground)
-            .padding(top = 2.dp, bottom = 8.dp)
-            .clickable(enabled = togglable, onClick = onToggle),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(label, style = AppText.Section, color = AppColors.TextPrimary)
-        Spacer(Modifier.width(8.dp))
-        Text(caption, style = AppText.Caption, color = AppColors.TextSecondary)
-        Spacer(Modifier.width(8.dp))
-        Text("$count 条", style = AppText.num(AppText.Caption), color = AppColors.TextTertiary)
-        Spacer(Modifier.weight(1f))
-        Box(
-            Modifier
-                .size(36.dp)
-                .clip(CircleShape)
-                .background(AppColors.CardBackground),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                painterResource(R.drawable.ic_chevron_down),
-                contentDescription = if (expanded) "收起该日期" else "展开该日期",
-                tint = AppColors.TextSecondary,
-                modifier = Modifier.size(16.dp).rotate(if (expanded) 180f else 0f),
-            )
         }
     }
 }
