@@ -4,17 +4,19 @@ import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -33,21 +35,25 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
  * 设置面板（对应 Figma `SettingsSheet.tsx`）。
  *
- * 只保留真实能力：外观主题切换（浅色 / 深色 / 跟随系统）。
+ * - 外观主题切换（浅色 / 深色 / 跟随系统），真实能力
+ * - 关于信息（应用名 / 版本 / 本地数据库）
+ * - 仅 debug 构建显示「调试 · 测试数据」注入/清理入口（DebugSeed），release 不出现
  * Figma 里的「原型调试 · 模拟故障」属于原型演示，Android 版不实现伪造故障。
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsSheet(onDismiss: () -> Unit) {
+fun SettingsSheet(dao: InspectionRecordDao, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var mode by remember { mutableStateOf(AppTheme.mode) }
+    var debugMsg by remember { mutableStateOf<String?>(null) }
     val versionName = remember {
         runCatching {
             context.packageManager.getPackageInfo(context.packageName, 0).versionName
@@ -56,31 +62,37 @@ fun SettingsSheet(onDismiss: () -> Unit) {
 
     // 如果外部（系统主题变化）改了模式，保持同步
     LaunchedEffect(Unit) { mode = AppTheme.mode }
+    LaunchedEffect(debugMsg) {
+        if (debugMsg != null) {
+            delay(2600)
+            debugMsg = null
+        }
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = AppColors.CardBackground,
+        containerColor = AppColors.Elevated,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        dragHandle = { SheetHandle() },
     ) {
         Column(
             Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            // 标题 · t-title mb-3
             Text("设置", style = AppText.Title, color = AppColors.TextPrimary)
-            Text(
-                "外观",
-                style = AppText.Label,
-                color = AppColors.TextSecondary,
-                modifier = Modifier.padding(top = 4.dp),
-            )
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                ThemeMode.entries.forEach { item ->
+            Spacer(Modifier.height(12.dp))
+
+            // 外观 · t-label mb-2
+            Text("外观", style = AppText.Label, color = AppColors.TextSecondary)
+            Spacer(Modifier.height(8.dp))
+
+            // 3 列主题卡 · h-72 rounded-2xl gap-2
+            Row(Modifier.fillMaxWidth()) {
+                ThemeMode.entries.forEachIndexed { index, item ->
                     ThemeCard(
                         mode = item,
                         selected = mode == item,
@@ -93,19 +105,25 @@ fun SettingsSheet(onDismiss: () -> Unit) {
                             }
                         },
                     )
+                    if (index != ThemeMode.entries.lastIndex) Spacer(Modifier.width(8.dp))
                 }
             }
+            Spacer(Modifier.height(10.dp))
             Text(
                 "深色模式会即时应用到全部页面，选择会保存在本机。",
                 style = AppText.Caption,
                 color = AppColors.TextTertiary,
             )
 
-            HorizontalDivider(color = AppColors.Border, modifier = Modifier.padding(vertical = 8.dp))
+            Spacer(Modifier.height(20.dp))
+            HorizontalDivider(color = AppColors.Border)
+            Spacer(Modifier.height(16.dp))
 
+            // 关于 · 应用信息
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("校园设备巡检", style = AppText.Card, color = AppColors.TextPrimary)
+                    Spacer(Modifier.height(2.dp))
                     Text(
                         "版本 $versionName · 数据保存在本机 Room 数据库",
                         style = AppText.num(AppText.Caption),
@@ -114,7 +132,59 @@ fun SettingsSheet(onDismiss: () -> Unit) {
                 }
                 StatusTag("本地", TagTone.NEUTRAL)
             }
+
+            if (DebugSeed.isDebug(context)) {
+                Spacer(Modifier.height(16.dp))
+                HorizontalDivider(color = AppColors.Border)
+                Spacer(Modifier.height(16.dp))
+                Text("调试 · 测试数据", style = AppText.Label, color = AppColors.TextSecondary)
+                Spacer(Modifier.height(10.dp))
+                Row(Modifier.fillMaxWidth()) {
+                    PrimaryButton(
+                        text = "注入多日期记录",
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            scope.launch {
+                                DebugSeed.seed(dao, context)
+                                debugMsg = "已注入多日期测试记录"
+                            }
+                        },
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    PrimaryButton(
+                        text = "清理测试记录",
+                        tone = AppButtonTone.SOFT,
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            scope.launch {
+                                DebugSeed.clear(dao, context)
+                                debugMsg = "已清理测试记录"
+                            }
+                        },
+                    )
+                }
+                debugMsg?.let {
+                    Spacer(Modifier.height(8.dp))
+                    Text(it, style = AppText.Caption, color = AppColors.SuccessStrong)
+                }
+            }
         }
+    }
+}
+
+/** 顶部拖拽把手：40×4 圆角条，上 8 / 下 16 留白（对应 Figma handle h-7 pt-2）。 */
+@Composable
+private fun SheetHandle() {
+    Box(
+        Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 16.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            Modifier
+                .size(width = 40.dp, height = 4.dp)
+                .clip(RoundedCornerShape(999.dp))
+                .background(AppColors.TextTertiary.copy(alpha = 0.5f)),
+        )
     }
 }
 
@@ -133,7 +203,7 @@ private fun ThemeCard(
     Column(
         modifier
             .height(72.dp)
-            .clip(RoundedCornerShape(AppDimens.CardCorner))
+            .clip(RoundedCornerShape(16.dp))
             .background(if (selected) AppColors.Primary else AppColors.Muted)
             .clickable(onClick = onClick)
             .testTag("theme_${mode.name.lowercase()}"),
@@ -146,12 +216,12 @@ private fun ThemeCard(
             modifier = Modifier.size(20.dp),
             tint = if (selected) AppColors.OnHero else AppColors.TextSecondary,
         )
+        Spacer(Modifier.height(6.dp))
         Text(
             label,
             style = AppText.ButtonSmall,
             color = if (selected) AppColors.OnHero else AppColors.TextSecondary,
             textAlign = TextAlign.Center,
-            modifier = Modifier.padding(top = 6.dp),
         )
     }
 }

@@ -1,6 +1,5 @@
 package com.example.inspectionlab4
 
-import android.widget.Toast
 import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -91,9 +90,10 @@ fun InspectionScreen(
     var editingInspector by rememberSaveable { mutableStateOf(false) }
     var settingsOpen by remember { mutableStateOf(false) }
     if (settingsOpen) {
-        SettingsSheet(onDismiss = { settingsOpen = false })
+        SettingsSheet(dao = recordDao, onDismiss = { settingsOpen = false })
     }
     var draftInspector by rememberSaveable { mutableStateOf("") }
+    val toastState = rememberToastState()
 
     val tasks = if (state.phase == LoadPhase.SUCCESS) state.tasks else emptyList()
     val total = tasks.size
@@ -138,11 +138,12 @@ fun InspectionScreen(
         }
     }
 
-    LazyColumn(
-        Modifier.fillMaxSize().background(AppColors.PageBackground),
-        contentPadding = PaddingValues(bottom = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
+    Box(Modifier.fillMaxSize()) {
+        LazyColumn(
+            Modifier.fillMaxSize().background(AppColors.PageBackground),
+            contentPadding = PaddingValues(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
         item {
             HomeHero(
                 onOpenSettings = { settingsOpen = true },
@@ -161,7 +162,7 @@ fun InspectionScreen(
                             InspectorNameStore.save(context, name)
                             editingInspector = false
                             draftInspector = ""
-                            Toast.makeText(context, "当前巡检员已更新为 $name", Toast.LENGTH_SHORT).show()
+                            toastState.show("当前巡检员已更新为 $name")
                         }
                     }
                 },
@@ -373,6 +374,14 @@ fun InspectionScreen(
                 }
             }
         }
+        }
+
+        AppToastHost(
+            state = toastState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(horizontal = AppDimens.PagePadding, vertical = 20.dp),
+        )
     }
 }
 

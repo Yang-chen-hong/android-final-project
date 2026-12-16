@@ -1,32 +1,38 @@
 package com.example.inspectionlab4
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -34,29 +40,85 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
-import androidx.compose.material3.Icon
-import androidx.compose.foundation.clickable
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import kotlinx.coroutines.delay
 
-private fun Long.formatTime(pattern: String): String =
-    SimpleDateFormat(pattern, Locale.SIMPLIFIED_CHINESE).format(Date(this))
+private const val DAY_PATTERN = "yyyy年M月d日"
+
+/**
+ * 日期格式化缓存：一次重组会格式化几十次（分组 key、筛选谓词、chips 计数、行时间等），
+ * 每次 new SimpleDateFormat 开销不小。这里按「线程 + pattern」复用 formatter（页面只在主线程使用）。
+ */
+private val dateFormatters: ThreadLocal<MutableMap<String, SimpleDateFormat>> =
+    ThreadLocal.withInitial { mutableMapOf() }
+
+private fun Long.formatTime(pattern: String): String {
+    val formatter = dateFormatters.get()!!.getOrPut(pattern) {
+        SimpleDateFormat(pattern, Locale.SIMPLIFIED_CHINESE)
+    }
+    return formatter.format(Date(this))
+}
+
+/** 当天的日期 key（用于「今天」标签）。 */
+private fun todayDayKey(): String = Calendar.getInstance().timeInMillis.formatTime(DAY_PATTERN)
+
+/** 昨天的日期 key：用 Calendar.add(DAY_OF_YEAR, -1) 而非 now-24h，跨夏令时也落在正确的日历日。 */
+private fun yesterdayDayKey(): String =
+    Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -1) }.timeInMillis.formatTime(DAY_PATTERN)
+
+/** 距离下一个本地零点还有多少毫秒，用于跨零点刷新「今天 / 昨天」标签。 */
+private fun millisUntilNextLocalDay(): Long {
+    val now = Calendar.getInstance()
+    val next = (now.clone() as Calendar).apply {
+        add(Calendar.DAY_OF_YEAR, 1)
+        set(Calendar.HOUR_OF_DAY, 0)
+        set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+    }
+    return (next.timeInMillis - now.timeInMillis).coerceAtLeast(1_000L)
+}
+
+private val IssueKeyword = Regex("异常|故障")
+
+/**
+ * 被否定 / 已处理的异常表述：无异常、未发现异常、未见异常、没有异常、无明显异常、无任何异常、
+ * 未出现异常、未检查出异常、排除故障、异常已排除/已解决/已处理（不含「处理中」）等。
+ */
+private val NegatedIssue = Regex(
+    """(?:无|并未|并无|未|没有|没|未见|未发现|未出现|未查到|未检查出|未检查到|未检测到|未检测出|不存在|排除|无明显|未见明显|未发现明显|未出现明显|无任何|无任何明显)[^，。；、,.;\s]{0,2}?(?:异常|故障)""" +
+        """|(?:异常|故障)[，,\s]?(?:均|已经|已全部|已)?(?:排除|消除|解决|修复|整改|处理(?!中))"""
+)
+
+/**
+ * 记录表没有独立「异常」字段，异常标记只能从备注推断：
+ * 仅当备注里出现**未被否定**的「异常 / 故障」时视为异常；「无异常」「未发现异常」「设备正常」等不再误标。
+ */
+private fun noteHasIssue(note: String): Boolean {
+    if (note.isBlank()) return false
+    return IssueKeyword.containsMatchIn(NegatedIssue.replace(note, ""))
+}
 
 /**
  * 历史记录（对应 Figma `History.tsx`）。
  *
  * - 数据仍来自 `dao.observeAll()`（Room Flow），排序/分组仅在前端展示层做
- * - 时间线：TimelineRow（连接线自节点向下绘制）
+ * - 按真实日期分组（今天 / 昨天 / M月d日），最新在前；第一组默认展开，其余收起，组头吸顶
+ * - 筛选（关键词 / 有照片 / 日期 / 巡检员）生效时未手动收起的组默认展开，不产生空分组；
+ *   组头点击始终即时生效（覆盖优先）；跨零点自动刷新「今天 / 昨天」；所选日期失效时回退「全部」
+ * - 行样式为 Figma 记录卡（TimelineRow），点击进入详情
  * - 日期筛选：ModalBottomSheet + WheelPicker（惯性滑动 + 吸附）
- * - 分组折叠：StackGroup 复用叠卡交互
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun InspectionHistoryScreen(dao: InspectionRecordDao, onOpen: (Long) -> Unit) {
     val records by remember(dao) { dao.observeAll() }.collectAsState(initial = null)
@@ -66,29 +128,59 @@ fun InspectionHistoryScreen(dao: InspectionRecordDao, onOpen: (Long) -> Unit) {
     var dateFilter by rememberSaveable { mutableStateOf("all") }
     var wheelOpen by remember { mutableStateOf(false) }
     var wheelIndex by remember { mutableStateOf(0) }
+    // 日期的展开/收起覆盖：用户点过的日期以覆盖值为准（筛选期间也可收起/展开）；
+    // 未覆盖时筛选生效或第一组默认展开，其余收起。
+    val expandedOverrides = remember { mutableStateMapOf<String, Boolean>() }
+    // 跨零点自动刷新「今天 / 昨天」标签：等到下一个本地零点后更新日期 key。
+    var todayKey by remember { mutableStateOf(todayDayKey()) }
+    var yesterdayKey by remember { mutableStateOf(yesterdayDayKey()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(millisUntilNextLocalDay())
+            todayKey = todayDayKey()
+            yesterdayKey = yesterdayDayKey()
+        }
+    }
 
     val all = records.orEmpty()
     val sorted = all.sortedByDescending { it.recordedAt }
-    val days = sorted.map { it.recordedAt.formatTime("yyyy年M月d日") }.distinct()
+    val days = sorted.map { it.recordedAt.formatTime(DAY_PATTERN) }.distinct()
+    // 日期筛选兜底：所选日期在进程恢复 / 记录被删后可能已不存在，此时按「全部」处理，避免空白列表与越界。
+    val activeDateFilter = if (dateFilter == "all" || dateFilter in days) dateFilter else "all"
+    // 已不存在的日期分组不再保留展开/收起覆盖（同一天之后重新出现时恢复默认展开规则）。
+    LaunchedEffect(days) {
+        val alive = days.toSet()
+        expandedOverrides.keys.toList().forEach { day ->
+            if (day !in alive) expandedOverrides.remove(day)
+        }
+    }
     val keyword = query.trim()
     // chips 的计数基于「关键词 + 日期」后的集合，不把「有照片」自身算进去，
     // 否则选中「有照片」后另一个 chip 的数字会自相矛盾。
     val scoped = sorted.filter { record ->
-        val day = record.recordedAt.formatTime("yyyy年M月d日")
+        val day = record.recordedAt.formatTime(DAY_PATTERN)
         val matchesKeyword = keyword.isEmpty() ||
             record.deviceName.contains(keyword, ignoreCase = true) ||
             record.location.contains(keyword, ignoreCase = true) ||
             record.note.contains(keyword, ignoreCase = true) ||
             record.inspectorName.contains(keyword, ignoreCase = true)
-        matchesKeyword && (dateFilter == "all" || day == dateFilter)
+        matchesKeyword && (activeDateFilter == "all" || day == activeDateFilter)
     }
     val inspectorNames = all.map { it.inspectorName.ifBlank { "未设置" } }.distinct()
     val filtered = scoped.filter { record ->
         (filter == "all" || record.photos().isNotEmpty()) &&
             (inspector == "all" || record.inspectorName.ifBlank { "未设置" } == inspector)
     }
-    val today = sorted.firstOrNull()?.recordedAt?.formatTime("yyyy年M月d日")
-    val grouped = filtered.groupBy { it.recordedAt.formatTime("yyyy年M月d日") }
+    // sorted 降序 + groupBy 保持首次出现顺序 → 最新日期在前
+    val groups = filtered.groupBy { it.recordedAt.formatTime(DAY_PATTERN) }.entries.toList()
+    val hasFilter = query.isNotBlank() || filter != "all" || activeDateFilter != "all" || inspector != "all"
+    // 每组展开状态统一计算：覆盖优先（点击即时生效）；未覆盖时筛选生效或第一组默认展开。
+    val expandedByDay: Map<String, Boolean> = groups.mapIndexed { index, entry ->
+        entry.key to (expandedOverrides[entry.key] ?: (hasFilter || index == 0))
+    }.toMap()
+    // 页脚据实统计：有收起的分组时不再声称「已显示全部」。
+    val visibleCount = groups.sumOf { (day, entries) -> if (expandedByDay[day] == true) entries.size else 0 }
+    val allGroupsExpanded = visibleCount == filtered.size
 
     Column(Modifier.fillMaxSize().background(AppColors.PageBackground)) {
         LazyColumn(
@@ -96,7 +188,7 @@ fun InspectionHistoryScreen(dao: InspectionRecordDao, onOpen: (Long) -> Unit) {
             contentPadding = PaddingValues(start = AppDimens.PagePadding, end = AppDimens.PagePadding, top = 16.dp, bottom = 28.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            item {
+            item(key = "header") {
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text("历史记录", style = AppText.Display, color = AppColors.TextPrimary)
                     Text(
@@ -107,7 +199,7 @@ fun InspectionHistoryScreen(dao: InspectionRecordDao, onOpen: (Long) -> Unit) {
                 }
             }
 
-            item {
+            item(key = "stats") {
                 Row(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -128,7 +220,7 @@ fun InspectionHistoryScreen(dao: InspectionRecordDao, onOpen: (Long) -> Unit) {
                 }
             }
 
-            item {
+            item(key = "filters") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     AppSearchField(
                         value = query,
@@ -155,7 +247,7 @@ fun InspectionHistoryScreen(dao: InspectionRecordDao, onOpen: (Long) -> Unit) {
                                 .clip(RoundedCornerShape(999.dp))
                                 .background(AppColors.CardBackground)
                                 .clickable {
-                                    wheelIndex = if (dateFilter == "all") 0 else (days.indexOf(dateFilter) + 1).coerceAtLeast(0)
+                                    wheelIndex = if (activeDateFilter == "all") 0 else (days.indexOf(activeDateFilter) + 1).coerceAtLeast(0)
                                     wheelOpen = true
                                 }
                                 .padding(horizontal = 12.dp, vertical = 8.dp),
@@ -169,7 +261,7 @@ fun InspectionHistoryScreen(dao: InspectionRecordDao, onOpen: (Long) -> Unit) {
                                 tint = AppColors.TextSecondary,
                             )
                             Text(
-                                if (dateFilter == "all") "日期" else dateFilter.substringAfter("年"),
+                                if (activeDateFilter == "all") "日期" else activeDateFilter.substringAfter("年"),
                                 style = AppText.ButtonSmall,
                                 color = AppColors.TextSecondary,
                             )
@@ -190,7 +282,7 @@ fun InspectionHistoryScreen(dao: InspectionRecordDao, onOpen: (Long) -> Unit) {
                     SkeletonCard(lines = 2)
                 }
 
-                filtered.isEmpty() -> item {
+                filtered.isEmpty() -> item(key = "empty") {
                     MessagePanel(
                         text = if (all.isEmpty()) "暂无巡检记录" else "没有符合条件的记录",
                         iconRes = if (all.isEmpty()) R.drawable.ic_note else R.drawable.ic_search,
@@ -200,50 +292,63 @@ fun InspectionHistoryScreen(dao: InspectionRecordDao, onOpen: (Long) -> Unit) {
                                 query = ""
                                 filter = "all"
                                 dateFilter = "all"
+                                inspector = "all"
                             }
                         },
                     )
                 }
 
                 else -> {
-                    grouped.entries.toList().forEachIndexed { groupIndex, (day, entries) ->
+                    groups.forEachIndexed { groupIndex, (day, entries) ->
                         val first = entries.first()
-                        val filtering = query.isNotBlank() || filter != "all" || dateFilter != "all"
-                        val isToday = day == today
-                        val dayLabel = (if (isToday) "今天" else first.recordedAt.formatTime("EEEE")) +
-                            " · " + first.recordedAt.formatTime("M月d日")
-                        item(key = "group-$day") {
-                            StackGroup(
-                                title = dayLabel,
-                                hint = if (isToday) "今日巡检" else null,
-                                items = entries,
-                                unit = "条",
-                                // Figma：第一组默认展开，其余收起；筛选时强制全部展开
-                                initiallyExpanded = groupIndex == 0,
-                                forceOpen = filtering,
-                                gap = 0.dp,
-                            ) { record ->
+                        val expanded = expandedByDay[day] ?: (groupIndex == 0)
+                        val isToday = day == todayKey
+                        val isYesterday = day == yesterdayKey
+                        val label = when {
+                            isToday -> "今天"
+                            isYesterday -> "昨天"
+                            else -> day.substringAfter("年")
+                        }
+                        val caption = first.recordedAt.formatTime("EEE")
+                        stickyHeader(key = "group-$day") {
+                            HistoryGroupHeader(
+                                label = label,
+                                caption = caption,
+                                count = entries.size,
+                                expanded = expanded,
+                                // 有筛选时分组恒为展开态：此时点组头只写覆盖值会让组头看着「没反应」，
+                                // 清空筛选后又突然收起。因此筛选期间禁用组头折叠，保持语义一致。
+                                togglable = !hasFilter,
+                                onToggle = { expandedOverrides[day] = !expanded },
+                                modifier = Modifier.testTag("history_group_$day"),
+                            )
+                        }
+                        if (expanded) {
+                            items(entries, key = { it.id }) { record ->
                                 TimelineRow(
                                     title = record.deviceName,
                                     subtitle = record.location +
                                         if (record.inspectorName.isNotBlank()) " · ${record.inspectorName}" else "",
-                                    note = record.note.ifBlank {
-                                        "${record.photos().size} 张照片"
-                                    },
-                                    trailing = record.recordedAt.formatTime("HH:mm"),
+                                    note = record.note,
+                                    time = record.recordedAt.formatTime("HH:mm"),
                                     thumbnail = record.photos().firstOrNull(),
-                                    badge = "已完成",
-                                    isFirst = record.id == entries.first().id,
-                                    isLast = record.id == entries.last().id,
+                                    photoCount = record.photos().size,
+                                    // 记录表暂无独立「异常」字段：仅在备注出现未被否定的「异常/故障」时展示异常 pill。
+                                    hasIssue = noteHasIssue(record.note),
                                     onClick = { onOpen(record.id) },
                                     modifier = Modifier.testTag("history_${record.id}"),
                                 )
                             }
                         }
                     }
-                    item {
+                    item(key = "footer") {
                         Text(
-                            "已显示全部 ${filtered.size} 条记录",
+                            if (allGroupsExpanded) {
+                                "已显示全部 ${filtered.size} 条记录"
+                            } else {
+                                // 有分组处于收起状态：如实告知当前可见条数，避免误导为「全部」。
+                                "已显示 $visibleCount / ${filtered.size} 条记录 · 点击日期展开其余"
+                            },
                             style = AppText.num(AppText.Caption),
                             color = AppColors.TextTertiary,
                             textAlign = TextAlign.Center,
@@ -257,6 +362,8 @@ fun InspectionHistoryScreen(dao: InspectionRecordDao, onOpen: (Long) -> Unit) {
 
     if (wheelOpen) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        // 日期列表可能因记录增删而变化：索引统一收敛到 [0, days.size]，避免 days[wheelIndex - 1] 越界。
+        val safeWheelIndex = wheelIndex.coerceIn(0, days.size)
         ModalBottomSheet(
             onDismissRequest = { wheelOpen = false },
             sheetState = sheetState,
@@ -274,10 +381,10 @@ fun InspectionHistoryScreen(dao: InspectionRecordDao, onOpen: (Long) -> Unit) {
                 )
                 WheelPicker(
                     items = listOf(WheelItem("全部日期")) + days.map { day ->
-                        WheelItem(day, "${all.count { it.recordedAt.formatTime("yyyy年M月d日") == day }} 条")
+                        WheelItem(day, "${all.count { it.recordedAt.formatTime(DAY_PATTERN) == day }} 条")
                     },
-                    selected = wheelIndex,
-                    onSelected = { wheelIndex = it },
+                    selected = safeWheelIndex,
+                    onSelected = { wheelIndex = it.coerceIn(0, days.size) },
                 )
                 Row(
                     Modifier.fillMaxWidth(),
@@ -297,12 +404,57 @@ fun InspectionHistoryScreen(dao: InspectionRecordDao, onOpen: (Long) -> Unit) {
                         text = "应用",
                         modifier = Modifier.weight(2f),
                         onClick = {
-                            dateFilter = if (wheelIndex <= 0) "all" else days[wheelIndex - 1]
+                            dateFilter = if (safeWheelIndex <= 0) "all" else days.getOrNull(safeWheelIndex - 1) ?: "all"
                             wheelOpen = false
                         },
                     )
                 }
             }
+        }
+    }
+}
+
+/**
+ * 吸顶日期组头：今天 / 昨天 / M月d日 + 周几 + 条数 + 36dp 展开/收起按钮。
+ * 背景必须不透明以遮挡滚到其下方的行。
+ */
+@Composable
+private fun HistoryGroupHeader(
+    label: String,
+    caption: String,
+    count: Int,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+    togglable: Boolean = true,
+) {
+    Row(
+        modifier
+            .fillMaxWidth()
+            .background(AppColors.PageBackground)
+            .padding(top = 2.dp, bottom = 8.dp)
+            .clickable(enabled = togglable, onClick = onToggle),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(label, style = AppText.Section, color = AppColors.TextPrimary)
+        Spacer(Modifier.width(8.dp))
+        Text(caption, style = AppText.Caption, color = AppColors.TextSecondary)
+        Spacer(Modifier.width(8.dp))
+        Text("$count 条", style = AppText.num(AppText.Caption), color = AppColors.TextTertiary)
+        Spacer(Modifier.weight(1f))
+        Box(
+            Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .background(AppColors.CardBackground),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_chevron_down),
+                contentDescription = if (expanded) "收起该日期" else "展开该日期",
+                tint = AppColors.TextSecondary,
+                modifier = Modifier.size(16.dp).rotate(if (expanded) 180f else 0f),
+            )
         }
     }
 }

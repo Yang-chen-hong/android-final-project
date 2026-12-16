@@ -77,6 +77,15 @@ object AppColors {
     val TextPrimary get() = if (dark) Color(0xFFEAF2EE) else Color(0xFF14211E)      // --c-ink
     val TextSecondary get() = if (dark) Color(0xFFA9B9B2) else Color(0xFF4D5C57)    // --c-ink2
     val TextTertiary get() = if (dark) Color(0xFF83948C) else Color(0xFF627068)     // --c-ink3
+
+    // ---- 浮层提示（Toast）----
+    /** 浅色：墨绿实底 + 白字；深色：抬升表面 + 细描边 + 浅字，保证两种主题下都可读。 */
+    val ToastBackground get() = if (dark) Color(0xFF1F302A) else Color(0xFF14211E)
+    val OnToast get() = if (dark) Color(0xFFEAF2EE) else Color(0xFFFFFFFF)
+    val ToastOk get() = if (dark) Color(0xFF7DD6B0) else Color(0xFF7DD6B0)
+    val ToastError get() = if (dark) Color(0xFFFF9C8C) else Color(0xFFFF9C8C)
+    val Elevated get() = if (dark) Color(0xFF1A2823) else Color(0xFFFFFFFF)         // --c-elevated
+    val CardLine get() = if (dark) Color(0xFF1F2E28) else Color(0x00000000)         // --c-cardline
 }
 
 /**
