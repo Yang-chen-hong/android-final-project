@@ -52,6 +52,17 @@ fun AmapTrackMap(points: List<TrackPoint>, modifier: Modifier = Modifier) {
         update = { view ->
             val aMap = view.map
             if (aMap != null) {
+                // 轨迹页 Hero 自带状态胶囊/工具按钮/统计卡（Figma），关闭高德默认缩放、指南针、
+                // 定位按钮与比例尺控件，避免与 Hero 浮层重叠；合规 Logo 保留。
+                runCatching {
+                    aMap.uiSettings?.apply {
+                        setZoomControlsEnabled(false)
+                        setCompassEnabled(false)
+                        setMyLocationButtonEnabled(false)
+                        setRotateGesturesEnabled(false)
+                        setTiltGesturesEnabled(false)
+                    }
+                }
                 overlays.forEach { it() }
                 overlays.clear()
 
