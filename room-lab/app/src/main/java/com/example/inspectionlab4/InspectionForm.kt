@@ -17,33 +17,41 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -56,15 +64,29 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CancellationException
@@ -93,6 +115,101 @@ internal fun PageHeading(title: String, onBack: () -> Unit, subtitle: String? = 
     )
 }
 
+/**
+ * 填写巡检页专用顶栏：与 [AppTopBar] 相比，标题用 Figma 的 Title 层级（20 号），
+ * 巡检点副标题前加定位图标并单行省略。仅本页使用，不影响巡检详情页。
+ */
+@Composable
+private fun FormTopBar(location: String, onBack: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(AppColors.PageBackground)
+            .padding(horizontal = AppDimens.PagePadding)
+            .padding(top = 12.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(
+            Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(AppColors.Muted)
+                .clickable(onClick = onBack),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_arrow_back),
+                contentDescription = "返回",
+                modifier = Modifier.size(19.dp),
+                tint = AppColors.TextPrimary,
+            )
+        }
+        Column(Modifier.weight(1f)) {
+            Text("填写巡检", style = AppText.Title, color = AppColors.TextPrimary, maxLines = 1)
+            Spacer(Modifier.height(3.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_location),
+                    contentDescription = null,
+                    modifier = Modifier.size(13.dp),
+                    tint = AppColors.TextTertiary,
+                )
+                Text(
+                    location,
+                    style = AppText.Caption,
+                    color = AppColors.TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+/** 表单内输入框颜色：未聚焦淡暖灰底 + 轻描边，聚焦白底 + 2dp 品牌绿环。只用于本页。 */
+@Composable
+private fun formFieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedBorderColor = AppColors.Primary,
+    unfocusedBorderColor = AppColors.Border,
+    disabledBorderColor = AppColors.Border,
+    cursorColor = AppColors.Primary,
+    focusedTextColor = AppColors.TextPrimary,
+    unfocusedTextColor = AppColors.TextPrimary,
+    disabledTextColor = AppColors.TextTertiary,
+    focusedPlaceholderColor = AppColors.TextSecondary,
+    unfocusedPlaceholderColor = AppColors.TextSecondary,
+    disabledPlaceholderColor = AppColors.TextTertiary,
+)
+
+/**
+ * 输入框底托：未聚焦 `Muted/70` 暖灰底 + 1dp `Border` 细描边，聚焦 `CardBackground` 白底 + 2dp 品牌绿环。
+ * [error] 为 true（备注达到上限）时描边换成危险红。
+ */
+@Composable
+private fun FormFieldBox(
+    focused: Boolean,
+    modifier: Modifier = Modifier,
+    error: Boolean = false,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val shape = RoundedCornerShape(AppDimens.FieldCorner)
+    val borderColor = when {
+        error -> AppColors.Danger
+        focused -> AppColors.Primary
+        else -> AppColors.Border
+    }
+    Box(
+        modifier
+            .clip(shape)
+            .background(if (focused) AppColors.CardBackground else AppColors.Muted.copy(alpha = 0.70f))
+            .border(if (focused || error) 2.dp else 1.dp, borderColor, shape),
+    ) { content() }
+}
+
 @Composable
 fun InspectionForm(task: InspectionTask, dao: InspectionRecordDao, onBack: () -> Unit, onSaved: (Long) -> Unit) {
     val context = LocalContext.current
@@ -109,6 +226,8 @@ fun InspectionForm(task: InspectionTask, dao: InspectionRecordDao, onBack: () ->
     var saveState by remember { mutableStateOf(SaveState.IDLE) }
     var removedPhotos by remember(task.id) { mutableStateOf(arrayListOf<String>()) }
     var undoPhoto by remember { mutableStateOf<String?>(null) }
+    // 异常标记（仅本次表单会话内保留；记录表暂无该字段，不持久化）
+    var abnormal by rememberSaveable(task.id) { mutableStateOf(false) }
     val records by remember(dao) { dao.observeAll() }.collectAsState(initial = null)
     val lastRecord = records.orEmpty().filter { it.taskId == task.id }.maxByOrNull { it.recordedAt }
     val noteShake = remember { Animatable(0f) }
@@ -182,158 +301,204 @@ fun InspectionForm(task: InspectionTask, dao: InspectionRecordDao, onBack: () ->
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().background(AppColors.PageBackground).imePadding()) {
-            PageHeading("填写巡检", discard, subtitle = task.location)
+            FormTopBar(location = task.location, onBack = discard)
             Column(
                 Modifier
                     .fillMaxWidth()
                     .weight(1f)
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = AppDimens.PagePadding, vertical = AppDimens.CardGap),
-            verticalArrangement = Arrangement.spacedBy(AppDimens.CardGap),
-        ) {
-            // 设备信息区（Figma 深绿主卡）
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(AppDimens.CardCorner))
-                    .background(AppColors.Hero)
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                    .padding(horizontal = AppDimens.PagePadding)
+                    .padding(top = 6.dp, bottom = 18.dp),
+                verticalArrangement = Arrangement.spacedBy(AppDimens.CardGap),
             ) {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                // 设备信息区（Figma 深绿主卡）
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(AppDimens.CardCorner))
+                        .background(AppColors.Hero)
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    IconTile(
-                        iconRes = R.drawable.ic_nav_inspection,
-                        tint = AppColors.OnAccent,
-                        container = AppColors.PrimaryDark,
-                        size = 44.dp,
-                    )
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            task.deviceName,
-                            style = AppText.Title,
-                            color = AppColors.OnHero,
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        IconTile(
+                            iconRes = R.drawable.ic_nav_inspection,
+                            tint = AppColors.OnAccent,
+                            container = AppColors.PrimaryDark,
+                            size = 44.dp,
+                        )
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                task.deviceName,
+                                style = AppText.Title,
+                                color = AppColors.OnHero,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Icon(
+                                    painterResource(R.drawable.ic_pin),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(12.dp),
+                                    tint = AppColors.OnHeroTertiary,
+                                )
+                                Text(
+                                    task.location,
+                                    style = AppText.Caption,
+                                    color = AppColors.OnHeroSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                    HorizontalDivider(color = Color.White.copy(alpha = 0.15f), thickness = 1.dp)
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            painterResource(R.drawable.ic_person),
+                            contentDescription = null,
+                            modifier = Modifier.size(15.dp),
+                            tint = AppColors.OnHeroSecondary,
                         )
                         Text(
-                            task.location,
-                            style = AppText.Caption,
-                            color = AppColors.OnHeroSecondary,
+                            inspectorName,
+                            style = AppText.Value,
+                            color = AppColors.OnHero.copy(alpha = 0.9f),
+                            modifier = Modifier.weight(1f).testTag("inspector_name"),
+                        )
+                        Icon(
+                            painterResource(R.drawable.ic_clock),
+                            contentDescription = null,
+                            modifier = Modifier.size(15.dp),
+                            tint = AppColors.OnHeroTertiary,
+                        )
+                        Text(
+                            lastRecord?.let { formRecentLabel(it.recordedAt) } ?: "暂无巡检记录",
+                            style = AppText.num(AppText.Caption),
+                            color = AppColors.OnHeroTertiary,
+                            modifier = Modifier.testTag("last_record"),
                         )
                     }
                 }
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(AppDimens.RadiusMd))
-                        .background(Color.White.copy(alpha = 0.10f))
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Icon(
-                        painterResource(R.drawable.ic_person),
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                        tint = AppColors.OnHeroSecondary,
-                    )
-                    Text(
-                        "巡检员：$inspectorName",
-                        style = AppText.Value,
-                        color = AppColors.OnHero,
-                        modifier = Modifier.weight(1f).testTag("inspector_name"),
-                    )
-                }
-                Text(
-                    lastRecord?.let { "上次巡检 ${formRecentLabel(it.recordedAt)}" } ?: "该设备暂无巡检记录",
-                    style = AppText.Caption,
-                    color = AppColors.OnHeroTertiary,
-                    modifier = Modifier.testTag("last_record"),
-                )
-            }
 
-            // 现场照片区
-            AppCard {
-                SectionHeader(
-                    text = "现场照片",
-                    iconRes = R.drawable.ic_camera,
-                    trailing = {
-                        Text(
-                            "${photos.size} / $MAX_PHOTOS",
-                            style = AppText.metric(13f),
-                            color = if (remaining == 0) AppColors.SuccessStrong else AppColors.TextSecondary,
-                            modifier = Modifier.testTag("photo_count"),
-                        )
-                    },
-                )
-                PhotoGrid(
-                    photos = photos,
-                    onRemove = { name ->
-                        if (!busy) {
-                            photos = ArrayList(photos - name)
-                            removedPhotos = ArrayList(removedPhotos + name)
-                            undoPhoto = name
-                        }
-                    },
-                )
-                if (remaining == 0) {
-                    Text(
-                        "已达到 $MAX_PHOTOS 张上限，删除后可重新添加",
-                        style = AppText.Caption,
-                        color = AppColors.TextSecondary,
-                    )
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    PhotoActionCard(
+                // 现场照片区
+                AppCard {
+                    SectionHeader(
+                        text = "现场照片",
                         iconRes = R.drawable.ic_camera,
-                        title = "App 内拍照",
-                        subtitle = "还可添加 $remaining 张",
-                        enabled = !busy && remaining > 0,
-                        filled = true,
-                        modifier = Modifier.weight(1f),
-                        onClick = {
-                            if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
-                                cameraOpen = true
-                            } else {
-                                permission.launch(Manifest.permission.CAMERA)
+                        trailing = {
+                            val full = remaining == 0
+                            Box(
+                                Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(if (full) AppColors.Primary else AppColors.Muted)
+                                    .padding(horizontal = 10.dp, vertical = 3.dp),
+                            ) {
+                                Text(
+                                    "${photos.size} / $MAX_PHOTOS",
+                                    style = AppText.metric(12.5f),
+                                    color = if (full) AppColors.Accent else AppColors.TextSecondary,
+                                    modifier = Modifier.testTag("photo_count"),
+                                )
                             }
                         },
                     )
-                    PhotoActionCard(
-                        iconRes = R.drawable.ic_gallery,
-                        title = "从相册选择",
-                        subtitle = "最多 $MAX_PHOTOS 张",
-                        enabled = !busy && remaining > 0,
-                        modifier = Modifier.weight(1f),
-                        onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                    )
-                }
-            }
-
-            // 备注 / 地址 / 定位状态
-            AppCard {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Icon(
-                            painterResource(R.drawable.ic_note),
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                            tint = AppColors.PrimaryDark,
+                    if (photos.isEmpty()) {
+                        Text(
+                            "还没有现场照片。建议拍摄设备整体与关键细节，作为巡检证据。",
+                            style = AppText.Caption,
+                            color = AppColors.TextSecondary,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(AppDimens.RadiusMd))
+                                .background(AppColors.Muted.copy(alpha = 0.6f))
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
                         )
-                        Text("备注", style = AppText.Section, color = AppColors.TextPrimary)
-                        Text("选填", style = AppText.Caption, color = AppColors.TextTertiary)
                     }
-                    Spacer(Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = note,
-                    onValueChange = { value ->
-                        val next = value.take(MAX_NOTE)
-                        if (next.length == MAX_NOTE && note.length < MAX_NOTE) {
+                    PhotoGrid(
+                        photos = photos,
+                        onRemove = { name ->
+                            if (!busy) {
+                                photos = ArrayList(photos - name)
+                                removedPhotos = ArrayList(removedPhotos + name)
+                                undoPhoto = name
+                            }
+                        },
+                    )
+                    if (remaining == 0) {
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(AppDimens.RadiusMd))
+                                .background(AppColors.PrimarySoft)
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(
+                                painterResource(R.drawable.ic_check_circle),
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                                tint = AppColors.OnPrimarySoft,
+                            )
+                            Text(
+                                "已达到 $MAX_PHOTOS 张上限，无法继续添加；如需更换请先删除一张",
+                                style = AppText.CaptionMedium,
+                                color = AppColors.OnPrimarySoft,
+                            )
+                        }
+                    }
+                    if (remaining > 0) {
+                        Row(
+                            Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            PhotoActionCard(
+                                iconRes = R.drawable.ic_camera,
+                                title = "App 内拍照",
+                                subtitle = "还可添加 $remaining 张",
+                                enabled = !busy && remaining > 0,
+                                filled = true,
+                                modifier = Modifier.weight(1f).fillMaxHeight(),
+                                onClick = {
+                                    if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                                        cameraOpen = true
+                                    } else {
+                                        permission.launch(Manifest.permission.CAMERA)
+                                    }
+                                },
+                            )
+                            PhotoActionCard(
+                                iconRes = R.drawable.ic_gallery,
+                                title = "从相册选择",
+                                subtitle = "最多 $MAX_PHOTOS 张",
+                                enabled = !busy && remaining > 0,
+                                modifier = Modifier.weight(1f).fillMaxHeight(),
+                                onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                            )
+                        }
+                    }
+                }
+
+                // 备注 / 异常标记（对应 Figma「备注与地址」卡）
+                AppCard(contentPadding = PaddingValues(16.dp), verticalSpacing = 0.dp) {
+                    NoteField(
+                        value = note,
+                        onValueChange = { note = it.take(MAX_NOTE) },
+                        enabled = !busy,
+                        shakeX = noteShake.value,
+                        onLimitReached = {
                             scope.launch {
                                 noteShake.snapTo(0f)
                                 noteShake.animateTo(
@@ -348,65 +513,26 @@ fun InspectionForm(task: InspectionTask, dao: InspectionRecordDao, onBack: () ->
                                     },
                                 )
                             }
-                        }
-                        note = next
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .offset(x = noteShake.value.dp)
-                        .testTag("note"),
-                    enabled = !busy,
-                    textStyle = AppText.Field,
-                    placeholder = { Text("记录设备状态、异常情况等", style = AppText.Placeholder) },
-                    supportingText = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                "${note.length} / $MAX_NOTE",
-                                style = AppText.num(AppText.Caption),
-                                color = when {
-                                    note.length >= MAX_NOTE -> AppColors.Danger
-                                    note.length >= MAX_NOTE - 20 -> AppColors.PendingStrong
-                                    else -> AppColors.TextTertiary
-                                },
-                            )
-                            when {
-                                note.length >= MAX_NOTE -> Text(" · 已达上限", color = AppColors.Danger)
-                                note.length >= MAX_NOTE - 20 -> Text(" · 接近上限", color = AppColors.PendingStrong)
-                            }
-                        }
-                    },
-                    minLines = 3,
-                    maxLines = 5,
-                    shape = RoundedCornerShape(AppDimens.FieldCorner),
-                    colors = appFieldColors(),
-                )
+                        },
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    AbnormalCard(
+                        checked = abnormal,
+                        onCheckedChange = { abnormal = it },
+                        enabled = !busy,
+                    )
                 }
 
-                Text("巡检地址", style = AppText.CaptionMedium, color = AppColors.TextSecondary)
-                Spacer(Modifier.height(6.dp))
-                OutlinedTextField(
-                    value = address,
-                    onValueChange = { address = it },
-                    modifier = Modifier.fillMaxWidth().testTag("address"),
-                    enabled = !busy,
-                    textStyle = AppText.Field,
-                    placeholder = { Text("填写巡检地址", style = AppText.Placeholder) },
-                    singleLine = true,
-                    leadingIcon = {
-                        Icon(
-                            painterResource(R.drawable.ic_location),
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                            tint = AppColors.TextTertiary,
-                        )
-                    },
-                    shape = RoundedCornerShape(AppDimens.FieldCorner),
-                    colors = appFieldColors(),
-                )
-                GpsStatusCard(state = gps, modifier = Modifier.testTag("gps_card"))
-            }
-
-            Spacer(Modifier.height(8.dp))
+                // 巡检地址与定位（对应 Figma「巡检地址与定位」卡）
+                AppCard(contentPadding = PaddingValues(16.dp), verticalSpacing = 0.dp) {
+                    AddressField(
+                        value = address,
+                        onValueChange = { address = it },
+                        enabled = !busy,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    GpsStatusCard(state = gps, modifier = Modifier.testTag("gps_card"))
+                }
             }
 
             // 固定底栏：错误/成功文案 + 保存按钮（对应 Figma 的 form footer）
@@ -452,6 +578,7 @@ fun InspectionForm(task: InspectionTask, dao: InspectionRecordDao, onBack: () ->
             )
         }
 
+
         // 照片删除撤销（对应 Figma 的删除 snackbar + 撤销）
         if (undoPhoto != null) {
             AppSnackbar(
@@ -494,11 +621,16 @@ private fun FormFooter(
         modifier
             .fillMaxWidth()
             .background(AppColors.PageBackground)
-            .padding(horizontal = AppDimens.PagePadding)
-            .padding(top = 10.dp, bottom = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+            .navigationBarsPadding(),
     ) {
         HorizontalDivider(color = AppColors.Border, thickness = 1.dp)
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = AppDimens.PagePadding)
+                .padding(top = 12.dp, bottom = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
         if (saveState == SaveState.ERROR && message != null) {
             AppErrorState(text = message, onAction = null)
         } else if (saveState == SaveState.SUCCESS) {
@@ -515,6 +647,7 @@ private fun FormFooter(
             modifier = Modifier.fillMaxWidth().testTag("save"),
             onClick = onSave,
         )
+        }
     }
 }
 
@@ -522,12 +655,12 @@ private fun FormFooter(
 @Composable
 private fun PhotoGrid(photos: List<String>, onRemove: (String) -> Unit) {
     var previewIndex by remember { mutableStateOf<Int?>(null) }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         repeat(MAX_PHOTOS) { index ->
             val name = photos.getOrNull(index)
             Box(Modifier.weight(1f).aspectRatio(1f)) {
                 if (name == null) {
-                    EmptyPhotoSlot()
+                    EmptyPhotoSlot(next = index == photos.size)
                 } else {
                     PhotoTile(
                         name = name,
@@ -558,34 +691,37 @@ private fun PhotoGrid(photos: List<String>, onRemove: (String) -> Unit) {
 private fun PhotoTile(name: String, index: Int, onPreview: () -> Unit, onRemove: () -> Unit) {
     val appear = remember(name) { Animatable(0.88f) }
     LaunchedEffect(name) { appear.animateTo(1f, tween(AppMotion.Base, easing = AppMotion.EaseSpring)) }
-    Box(
-        Modifier
-            .fillMaxSize()
-            .graphicsLayer { scaleX = appear.value; scaleY = appear.value }
-            .clip(RoundedCornerShape(AppDimens.FieldCorner))
-            .background(AppColors.Muted)
-            .clickable(onClick = onPreview),
-    ) {
-        StoredPhoto(name, "现场照片 ${index + 1}", Modifier.fillMaxSize(), 320)
-        // 左上角序号角标（Figma 照片格右下角序号）
-        Text(
-            "${index + 1}",
-            style = AppText.metric(11f),
-            color = Color.White,
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(4.dp)
-                .clip(RoundedCornerShape(6.dp))
-                .background(Color(0x8C000000))
-                .padding(horizontal = 5.dp, vertical = 1.dp),
-        )
+    Box(Modifier.fillMaxSize().graphicsLayer { scaleX = appear.value; scaleY = appear.value }) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .clip(RoundedCornerShape(AppDimens.FieldCorner))
+                .background(AppColors.Muted)
+                .border(1.dp, Color.Black.copy(alpha = 0.10f), RoundedCornerShape(AppDimens.FieldCorner))
+                .clickable(onClick = onPreview),
+        ) {
+            StoredPhoto(name, "现场照片 ${index + 1}", Modifier.fillMaxSize(), 320)
+            Text(
+                "${index + 1}",
+                style = AppText.metric(10.5f),
+                color = Color.White,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(6.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(Color(0x8C000000))
+                    .padding(horizontal = 5.dp, vertical = 1.dp),
+            )
+        }
+        // 删除钮骑在照片右上角外侧，带 2dp 底色描边；不随照片出现动画缩放
         Box(
             Modifier
                 .align(Alignment.TopEnd)
-                .padding(4.dp)
-                .size(24.dp)
+                .offset(x = 6.dp, y = (-6).dp)
+                .size(28.dp)
                 .clip(CircleShape)
                 .background(AppColors.TextPrimary)
+                .border(2.dp, AppColors.CardBackground, CircleShape)
                 .clickable(onClick = onRemove),
             contentAlignment = Alignment.Center,
         ) {
@@ -599,29 +735,59 @@ private fun PhotoTile(name: String, index: Int, onPreview: () -> Unit, onRemove:
     }
 }
 
+/**
+ * 空照片位：虚线框占位。next=true 为下一个将要填入的位置（品牌绿提示 + 加号），其余为弱化的「待添加」。
+ */
 @Composable
-private fun EmptyPhotoSlot() {
-    Column(
+private fun EmptyPhotoSlot(next: Boolean = false) {
+    val shape = RoundedCornerShape(AppDimens.FieldCorner)
+    val border = if (next) AppColors.PrimaryDark.copy(alpha = 0.70f) else AppColors.BorderStrong.copy(alpha = 0.55f)
+    val container = if (next) AppColors.PrimarySoft.copy(alpha = 0.70f) else AppColors.Muted.copy(alpha = 0.35f)
+    val tint = if (next) AppColors.OnPrimarySoft else AppColors.TextTertiary
+    Box(
         Modifier
             .fillMaxSize()
-            .clip(RoundedCornerShape(AppDimens.FieldCorner))
-            .background(AppColors.PageBackground)
-            .border(1.dp, AppColors.Border, RoundedCornerShape(AppDimens.FieldCorner)),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
+            .clip(shape)
+            .background(container)
+            .drawBehind {
+                val stroke = 1.5.dp.toPx()
+                val inset = stroke / 2f
+                drawRoundRect(
+                    color = border,
+                    topLeft = Offset(inset, inset),
+                    size = Size(size.width - stroke, size.height - stroke),
+                    cornerRadius = CornerRadius(AppDimens.FieldCorner.toPx() - inset, AppDimens.FieldCorner.toPx() - inset),
+                    style = Stroke(
+                        width = stroke,
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()), 0f),
+                    ),
+                )
+            },
+        contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            painterResource(R.drawable.ic_gallery),
-            contentDescription = null,
-            modifier = Modifier.size(18.dp),
-            tint = AppColors.TextTertiary,
-        )
-        Spacer(Modifier.height(4.dp))
-        Text("待添加", style = AppText.Caption, color = AppColors.TextTertiary)
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(
+                painterResource(if (next) R.drawable.ic_add else R.drawable.ic_gallery),
+                contentDescription = null,
+                modifier = Modifier.size(if (next) 22.dp else 18.dp),
+                tint = tint,
+            )
+            Text(
+                if (next) "添加" else "待添加",
+                style = AppText.CaptionMedium,
+                color = tint,
+            )
+        }
     }
 }
 
-/** 统一的照片操作卡片（拍照 / 相册）。filled=true 时为 Figma 的主色实心卡。 */
+/**
+ * 照片操作卡（拍照 / 相册）：横向布局。filled=true 为主操作（品牌绿实心 + 柠檬绿图标底），
+ * 否则为白底描边卡 + 软绿图标底。
+ */
 @Composable
 private fun PhotoActionCard(
     iconRes: Int,
@@ -632,10 +798,11 @@ private fun PhotoActionCard(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
+    val shape = RoundedCornerShape(AppDimens.CardCorner)
     val container = when {
         !enabled -> AppColors.Muted
         filled -> AppColors.Primary
-        else -> AppColors.Muted
+        else -> AppColors.CardBackground
     }
     val titleColor = when {
         !enabled -> AppColors.TextTertiary
@@ -644,21 +811,22 @@ private fun PhotoActionCard(
     }
     val subtitleColor = when {
         !enabled -> AppColors.TextTertiary
-        filled -> Color.White.copy(alpha = 0.75f)
+        filled -> Color.White.copy(alpha = 0.72f)
         else -> AppColors.TextSecondary
     }
     Card(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier,
-        shape = RoundedCornerShape(AppDimens.CardCorner),
+        modifier = modifier.heightIn(min = 68.dp),
+        shape = shape,
         colors = CardDefaults.cardColors(containerColor = container),
+        border = if (!filled && enabled) BorderStroke(1.dp, AppColors.Border) else null,
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
-        Column(
-            Modifier.fillMaxWidth().padding(vertical = 12.dp, horizontal = 10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+        Row(
+            Modifier.fillMaxSize().padding(horizontal = 12.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             IconBadge(
                 iconRes = iconRes,
@@ -668,18 +836,266 @@ private fun PhotoActionCard(
                     else -> AppColors.OnPrimarySoft
                 },
                 container = when {
-                    !enabled -> AppColors.Muted
+                    !enabled -> AppColors.CardBackground.copy(alpha = 0.45f)
                     filled -> AppColors.Accent
                     else -> AppColors.PrimarySoft
                 },
-                size = 34.dp,
+                size = 36.dp,
+            )
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text(
+                    title,
+                    style = AppText.Button,
+                    color = titleColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    subtitle,
+                    style = AppText.Caption,
+                    color = subtitleColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+/** 备注区：标题行 + 带「选填」标签的多行输入框 + 输入框右下角的真实字数统计。 */
+@Composable
+private fun NoteField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    enabled: Boolean,
+    shakeX: Float,
+    onLimitReached: () -> Unit,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    val length = value.length
+    val atLimit = length >= MAX_NOTE
+    val nearLimit = length >= MAX_NOTE - 20
+    val isError = atLimit || nearLimit
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Icon(
+            painterResource(R.drawable.ic_note),
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+            tint = AppColors.PrimaryDark,
+        )
+        Text("备注", style = AppText.Section, color = AppColors.TextPrimary)
+        Text("选填", style = AppText.Caption, color = AppColors.TextTertiary)
+    }
+    Spacer(Modifier.height(8.dp))
+    FormFieldBox(
+        focused = focused,
+        error = isError,
+        modifier = Modifier.fillMaxWidth().offset(x = shakeX.dp),
+    ) {
+        OutlinedTextField(
+            value = value,
+            onValueChange = { raw ->
+                val next = raw.take(MAX_NOTE)
+                if (next.length == MAX_NOTE && value.length < MAX_NOTE) onLimitReached()
+                onValueChange(next)
+            },
+            modifier = Modifier.fillMaxWidth().testTag("note"),
+            enabled = enabled,
+            interactionSource = interaction,
+            textStyle = AppText.Field.copy(color = if (enabled) AppColors.TextPrimary else AppColors.TextTertiary),
+            placeholder = { Text("记录设备状态、异常现象或后续跟进事项", style = AppText.Placeholder) },
+            minLines = 3,
+            maxLines = 5,
+            shape = RoundedCornerShape(AppDimens.FieldCorner),
+            colors = formFieldColors().copy(
+                focusedContainerColor = Color.Transparent,
+                unfocusedContainerColor = Color.Transparent,
+                disabledContainerColor = Color.Transparent,
+                focusedIndicatorColor = Color.Transparent,
+                unfocusedIndicatorColor = Color.Transparent,
+                disabledIndicatorColor = Color.Transparent,
+            ),
+        )
+        // 输入框内部底行：左侧上限提示（满额/接近上限）、右侧真实字数统计，随输入动态变化。
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .align(Alignment.BottomCenter)
+                .padding(horizontal = 14.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                when {
+                    atLimit -> "已达 $MAX_NOTE 字上限，无法继续输入"
+                    nearLimit -> "即将达到字数上限"
+                    else -> ""
+                },
+                style = AppText.Caption,
+                color = if (atLimit) AppColors.Danger else AppColors.PendingStrong,
+                maxLines = 1,
             )
             Text(
-                title,
-                style = AppText.Button,
-                color = titleColor,
+                "$length / $MAX_NOTE",
+                style = AppText.num(AppText.metric(11f)),
+                color = when {
+                    atLimit -> AppColors.Danger
+                    nearLimit -> AppColors.PendingStrong
+                    else -> AppColors.TextTertiary
+                },
+                modifier = Modifier.testTag("note_count"),
             )
-            Text(subtitle, style = AppText.Caption, color = subtitleColor)
+        }
+    }
+}
+
+/**
+ * 标记为异常：独立的白色圆角卡。
+ * 左侧浅暖灰方形圆角容器里的警告图标 + 中间标题/说明 + 右侧轻量开关；开启时仅图标底换成浅红，不改整卡底色。
+ */
+@Composable
+private fun AbnormalCard(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    enabled: Boolean,
+) {
+    val shape = RoundedCornerShape(AppDimens.FieldCorner)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(AppColors.CardBackground)
+            .border(1.dp, if (checked) AppColors.Danger.copy(alpha = 0.35f) else AppColors.Border, shape)
+            .clickable(
+                enabled = enabled,
+                role = Role.Switch,
+                onClick = { onCheckedChange(!checked) },
+            )
+            .padding(horizontal = 12.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(
+            Modifier
+                .size(36.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(if (checked) AppColors.DangerSoft else AppColors.Muted),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_warning),
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+                tint = if (checked) AppColors.Danger else AppColors.TextTertiary,
+            )
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                "标记为异常",
+                style = AppText.Value.copy(fontWeight = FontWeight.Bold),
+                color = AppColors.TextPrimary,
+            )
+            Text(
+                "发现故障或隐患时开启，首页将显示异常状态",
+                style = AppText.Caption,
+                color = AppColors.TextSecondary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Box(
+            Modifier.alpha(if (enabled) 1f else 0.5f),
+            contentAlignment = Alignment.Center,
+        ) {
+            AppSwitch(
+                checked = checked,
+                onCheckedChange = { if (enabled) onCheckedChange(it) },
+                modifier = Modifier.testTag("abnormal_switch"),
+            )
+        }
+    }
+}
+
+/**
+ * 巡检地址输入框：保留「巡检地址」标题；浅暖灰底 + 细边框；左侧定位图标放在浅绿方形圆角容器里；
+ * 右侧清除按钮带浅灰圆形底板；地址单行输入，过长自动在左侧截断，不会与右侧按钮重叠。
+ */
+@Composable
+private fun AddressField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    enabled: Boolean,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    Text("巡检地址", style = AppText.CaptionMedium, color = AppColors.TextSecondary)
+    Spacer(Modifier.height(6.dp))
+    FormFieldBox(focused = focused, modifier = Modifier.fillMaxWidth()) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = AppDimens.FieldHeight)
+                .padding(horizontal = 8.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Box(
+                Modifier
+                    .size(36.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(AppColors.PrimarySoft),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_location),
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                    tint = AppColors.PrimaryDark,
+                )
+            }
+            Box(Modifier.weight(1f).heightIn(min = 40.dp), contentAlignment = Alignment.CenterStart) {
+                if (value.isEmpty()) {
+                    Text(
+                        "填写巡检地址",
+                        style = AppText.Placeholder,
+                        color = AppColors.TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                BasicTextField(
+                    value = value,
+                    onValueChange = onValueChange,
+                    modifier = Modifier.fillMaxWidth().testTag("address"),
+                    enabled = enabled,
+                    singleLine = true,
+                    interactionSource = interaction,
+                    textStyle = AppText.Field.copy(
+                        color = if (enabled) AppColors.TextPrimary else AppColors.TextTertiary,
+                    ),
+                    cursorBrush = SolidColor(AppColors.Primary),
+                )
+            }
+            Box(
+                Modifier
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .background(AppColors.TextPrimary.copy(alpha = 0.08f))
+                    .clickable(enabled = enabled && value.isNotEmpty()) { onValueChange("") }
+                    .testTag("address_clear"),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_close),
+                    contentDescription = "清除地址",
+                    modifier = Modifier.size(14.dp),
+                    tint = if (value.isEmpty()) AppColors.TextTertiary.copy(alpha = 0.45f) else AppColors.TextSecondary,
+                )
+            }
         }
     }
 }

@@ -1,10 +1,12 @@
 package com.example.inspectionlab4
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,9 +20,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
@@ -38,10 +42,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -436,18 +448,19 @@ private fun HistoryStat(label: String, value: String, unit: String, modifier: Mo
 /**
  * 巡检详情（对应 Figma `Detail.tsx`）。
  *
- * 只做展示层：数据仍通过 `dao.observeById(id)` 观察，照片仍用 `PhotoStrip`（已换 PhotoViewer）。
+ * 只做展示层：数据仍通过 `dao.observeById(id)` 观察，照片仍用 [StoredPhoto]（点击进入 PhotoViewer）。
  */
 @Composable
 fun InspectionDetailScreen(dao: InspectionRecordDao, id: Long, onBack: () -> Unit) {
     val record by dao.observeById(id).collectAsState(initial = null)
     Column(Modifier.fillMaxSize().background(AppColors.PageBackground)) {
-        PageHeading("巡检详情", onBack)
+        DetailTopBar(onBack)
         Column(
             Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = AppDimens.PagePadding, vertical = 14.dp),
+                .padding(horizontal = AppDimens.PagePadding)
+                .padding(top = 8.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(AppDimens.CardGap),
         ) {
             val item = record
@@ -460,153 +473,525 @@ fun InspectionDetailScreen(dao: InspectionRecordDao, id: Long, onBack: () -> Uni
                     .filter { it.deviceName == item.deviceName && it.id != item.id }
                     .sortedByDescending { it.recordedAt }
 
-                // 顶部：状态标签 + 设备名 + 时间 · 巡检员（Figma Detail 头卡）
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(AppDimens.CardCorner))
-                        .background(AppColors.Hero)
-                        .padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                // 顶部：状态卡（深绿主卡，整页视觉重点）
+                DetailHeroCard(
+                    deviceName = item.deviceName,
+                    time = item.recordedAt.formatTime("M月d日 HH:mm"),
+                    inspector = item.inspectorName.ifBlank { "未填写巡检员" },
+                )
+
+                // 设备信息：安静卡（弱描边、无阴影）
+                DetailInfoCard(
+                    title = "设备信息",
+                    iconRes = R.drawable.ic_qr_scan,
+                    quiet = true,
                 ) {
-                    StatusTag("已完成", TagTone.DONE)
-                    Text(
-                        item.deviceName,
-                        style = AppText.Title,
-                        color = AppColors.OnHero,
-                        modifier = Modifier.testTag("detail_device"),
+                    DetailFieldRow(
+                        iconRes = R.drawable.ic_monitor,
+                        label = "设备名称",
+                        value = item.deviceName,
                     )
-                    Text(
-                        item.recordedAt.formatTime("M月d日 HH:mm") +
-                            " · " + item.inspectorName.ifBlank { "未填写巡检员" },
-                        style = AppText.num(AppText.Caption),
-                        color = AppColors.OnHeroSecondary,
+                    DetailInfoDivider()
+                    DetailFieldRow(
+                        iconRes = R.drawable.ic_pin,
+                        label = "巡检点",
+                        value = item.location.ifBlank { "未填写" },
                     )
-                }
-
-                AppCard {
-                    SectionHeader("设备信息", iconRes = R.drawable.ic_note)
-                    DetailRow("设备名称", item.deviceName)
-                    DetailRow("巡检点", item.location.ifBlank { "未填写" })
-                    DetailRow("记录编号", "#${item.id}")
-                }
-
-                AppCard {
-                    SectionHeader("巡检信息", iconRes = R.drawable.ic_location)
-                    DetailRow("巡检时间", item.recordedAt.formatTime("yyyy年M月d日 HH:mm"))
-                    DetailRow("巡检员", item.inspectorName.ifBlank { "未填写" })
-                    DetailRow("巡检地址", item.location.ifBlank { "未填写" })
-                }
-
-                AppCard {
-                    SectionHeader("备注", iconRes = R.drawable.ic_note)
-                    Text(
-                        item.note.ifBlank { "无备注" },
-                        style = AppText.Body,
-                        color = if (item.note.isBlank()) AppColors.TextTertiary else AppColors.TextPrimary,
-                        modifier = Modifier.testTag("detail_note"),
+                    DetailInfoDivider()
+                    DetailFieldRow(
+                        iconRes = R.drawable.ic_flag,
+                        label = "记录编号",
+                        value = "#${item.id}",
+                        mono = true,
                     )
                 }
 
-                AppCard {
-                    SectionHeader(
-                        text = "现场照片",
-                        iconRes = R.drawable.ic_camera,
-                        trailing = {
-                            Text(
-                                "${photos.size} / 3",
-                                style = AppText.metric(12f),
-                                color = AppColors.TextTertiary,
-                            )
-                        },
+                // 巡检信息：主卡，时间用数字字体突出
+                DetailInfoCard(
+                    title = "巡检信息",
+                    iconRes = R.drawable.ic_nav_inspection,
+                ) {
+                    DetailFieldRow(
+                        iconRes = R.drawable.ic_calendar,
+                        label = "巡检时间",
+                        value = item.recordedAt.formatTime("yyyy年M月d日 HH:mm"),
+                        emphasize = true,
+                        valueColor = AppColors.PrimaryDark,
                     )
-                    if (photos.isEmpty()) {
-                        Text(
-                            "本次巡检未上传照片",
-                            style = AppText.Caption,
-                            color = AppColors.TextSecondary,
-                        )
-                    } else {
-                        DetailPhotoGrid(photos)
-                    }
+                    DetailInfoDivider()
+                    DetailFieldRow(
+                        iconRes = R.drawable.ic_person,
+                        label = "巡检员",
+                        value = item.inspectorName.ifBlank { "未填写" },
+                    )
+                    DetailInfoDivider()
+                    DetailFieldRow(
+                        iconRes = R.drawable.ic_location,
+                        label = "巡检地址",
+                        value = item.location.ifBlank { "未填写" },
+                    )
                 }
+
+                // 备注：软底阅读卡
+                DetailNoteCard(note = item.note)
+
+                // 现场照片
+                DetailPhotoCard(photos = photos)
 
                 if (history.isNotEmpty()) {
-                    AppCard {
-                        SectionHeader(
-                            text = "其他巡检记录",
-                            iconRes = R.drawable.ic_nav_history,
-                            trailing = {
-                                Text(
-                                    "${history.size} 条",
-                                    style = AppText.num(AppText.Caption),
-                                    color = AppColors.TextTertiary,
-                                )
-                            },
-                        )
-                        history.take(5).forEach { other ->
-                            Row(
-                                Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                                verticalAlignment = Alignment.Top,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Box(
-                                    Modifier
-                                        .padding(top = 6.dp)
-                                        .size(6.dp)
-                                        .clip(RoundedCornerShape(3.dp))
-                                        .background(AppColors.Primary),
-                                )
-                                Column(Modifier.weight(1f)) {
-                                    Text(
-                                        other.recordedAt.formatTime("M月d日 HH:mm") +
-                                            " · " + other.inspectorName.ifBlank { "未填写" },
-                                        style = AppText.num(AppText.Caption),
-                                        color = AppColors.TextPrimary,
-                                    )
-                                    Text(
-                                        other.note.ifBlank { "无备注" },
-                                        style = AppText.Caption,
-                                        color = AppColors.TextTertiary,
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    DetailHistoryCard(
+                        records = history.take(5),
+                        total = history.size,
+                        formatTime = { it.formatTime("M月d日 HH:mm") },
+                    )
                 }
             }
         }
     }
 }
 
-/** 详情页照片网格：两列，点击进入全屏预览。 */
+/** 巡检详情页专用顶栏：40dp 圆形返回钮 + 20 号标题 + 底部留白，与下方主卡衔接。 */
+@Composable
+private fun DetailTopBar(onBack: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(AppColors.PageBackground)
+            .padding(horizontal = AppDimens.PagePadding)
+            .padding(top = 12.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(
+            Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(AppColors.Muted)
+                .clickable(onClick = onBack),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_arrow_back),
+                contentDescription = "返回",
+                modifier = Modifier.size(19.dp),
+                tint = AppColors.TextPrimary,
+            )
+        }
+        Text(
+            "巡检详情",
+            style = AppText.Title,
+            color = AppColors.TextPrimary,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+/** 深绿完成状态主卡：自绘对勾徽章 + 设备名（最醒目） + 时间 · 巡检员，右上角轻装饰环。 */
+@Composable
+private fun DetailHeroCard(deviceName: String, time: String, inspector: String) {
+    val shape = RoundedCornerShape(AppDimens.CardCorner)
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(AppColors.Hero)
+            .drawBehind {
+                // 右上角两枚同心细环：低透明度提亮深绿底，不做渐变/阴影
+                val ring = Color.White.copy(alpha = 0.055f)
+                val center = Offset(size.width - 6.dp.toPx(), 6.dp.toPx())
+                drawCircle(color = ring, radius = 92.dp.toPx(), center = center, style = Stroke(width = 1.2.dp.toPx()))
+                drawCircle(color = ring, radius = 62.dp.toPx(), center = center, style = Stroke(width = 1.2.dp.toPx()))
+                drawCircle(color = Color.White.copy(alpha = 0.035f), radius = 4.dp.toPx(), center = Offset(size.width - 26.dp.toPx(), 58.dp.toPx()))
+                drawCircle(color = Color.White.copy(alpha = 0.04f), radius = 2.dp.toPx(), center = Offset(size.width - 96.dp.toPx(), 26.dp.toPx()))
+                // 底部一条 28dp 宽的柠檬绿细线，呼应品牌色
+                drawRoundRect(
+                    color = AppColors.Accent.copy(alpha = 0.9f),
+                    topLeft = Offset(18.dp.toPx(), size.height - 4.dp.toPx()),
+                    size = Size(28.dp.toPx(), 1.5.dp.toPx()),
+                    cornerRadius = CornerRadius(1.dp.toPx(), 1.dp.toPx()),
+                )
+            }
+            .padding(horizontal = 18.dp)
+            .padding(top = 18.dp, bottom = 20.dp),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            // 完成徽章：深绿半透明胶囊 + 柠檬绿对勾圆点
+            Row(
+                Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(Color.White.copy(alpha = 0.10f))
+                    .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(999.dp))
+                    .padding(start = 4.dp, end = 10.dp, top = 4.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Box(
+                    Modifier
+                        .size(18.dp)
+                        .clip(CircleShape)
+                        .background(AppColors.Accent),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_check),
+                        contentDescription = null,
+                        modifier = Modifier.size(11.dp),
+                        tint = AppColors.OnAccent,
+                    )
+                }
+                Text(
+                    "巡检已完成",
+                    style = AppText.CaptionBold,
+                    color = AppColors.OnHero,
+                )
+            }
+            Text(
+                deviceName,
+                style = AppText.Title,
+                color = AppColors.OnHero,
+                modifier = Modifier.testTag("detail_device"),
+            )
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_clock),
+                    contentDescription = null,
+                    modifier = Modifier.size(14.dp),
+                    tint = AppColors.OnHeroSecondary,
+                )
+                Text(
+                    time,
+                    style = AppText.num(AppText.Caption),
+                    color = AppColors.OnHero.copy(alpha = 0.92f),
+                )
+                Box(
+                    Modifier
+                        .padding(horizontal = 2.dp)
+                        .size(3.dp)
+                        .clip(CircleShape)
+                        .background(AppColors.OnHeroTertiary),
+                )
+                Icon(
+                    painterResource(R.drawable.ic_person),
+                    contentDescription = null,
+                    modifier = Modifier.size(14.dp),
+                    tint = AppColors.OnHeroSecondary,
+                )
+                Text(
+                    inspector,
+                    style = AppText.CaptionMedium,
+                    color = AppColors.OnHero.copy(alpha = 0.92f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+    }
+}
+
+/** 信息卡通用外框：主卡带克制阴影，quiet 卡用弱描边区分层次。 */
+@Composable
+private fun DetailInfoCard(
+    title: String,
+    iconRes: Int,
+    quiet: Boolean = false,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val shape = RoundedCornerShape(AppDimens.CardCorner)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .then(
+                if (quiet) {
+                    Modifier
+                        .background(AppColors.CardBackground, shape)
+                        .border(1.dp, AppColors.Border, shape)
+                } else {
+                    Modifier
+                        .appShadow(AppShadows.Card, shape)
+                        .background(AppColors.CardBackground, shape)
+                }
+            )
+            .padding(horizontal = 16.dp)
+            .padding(top = 14.dp, bottom = 6.dp),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Box(
+                Modifier
+                    .size(26.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(if (quiet) AppColors.Muted else AppColors.PrimarySoft),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painterResource(iconRes),
+                    contentDescription = null,
+                    modifier = Modifier.size(14.dp),
+                    tint = if (quiet) AppColors.TextSecondary else AppColors.OnPrimarySoft,
+                )
+            }
+            Text(
+                title,
+                style = AppText.Section,
+                color = AppColors.TextPrimary,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        content()
+    }
+}
+
+/** 信息行：左标签（弱化小字、等宽对齐）+ 右内容（主信息）。 */
+@Composable
+private fun DetailFieldRow(
+    iconRes: Int,
+    label: String,
+    value: String,
+    emphasize: Boolean = false,
+    valueColor: Color? = null,
+    mono: Boolean = false,
+) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Icon(
+            painterResource(iconRes),
+            contentDescription = null,
+            modifier = Modifier.size(16.dp),
+            tint = AppColors.TextTertiary,
+        )
+        Text(
+            label,
+            style = AppText.CaptionMedium,
+            color = AppColors.TextSecondary,
+            modifier = Modifier.width(64.dp),
+        )
+        Text(
+            value,
+            style = when {
+                mono -> AppText.num(AppText.Compact)
+                emphasize -> AppText.num(AppText.Compact, FontWeight.SemiBold)
+                else -> AppText.Compact
+            },
+            color = valueColor ?: AppColors.TextPrimary,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+/** 行间 1dp 细线：从图标列起缩进，不贴卡片边缘。 */
+@Composable
+private fun DetailInfoDivider() {
+    HorizontalDivider(
+        modifier = Modifier.padding(start = 26.dp),
+        color = AppColors.Border,
+        thickness = 1.dp,
+    )
+}
+
+/** 备注卡：软底阅读区，有备注用 Body 正文，无备注用浅底提示。 */
+@Composable
+private fun DetailNoteCard(note: String) {
+    val shape = RoundedCornerShape(AppDimens.CardCorner)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .appShadow(AppShadows.Card, shape)
+            .background(AppColors.CardBackground, shape)
+            .padding(16.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_note),
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+                tint = AppColors.PrimaryDark,
+            )
+            Text("备注", style = AppText.Section, color = AppColors.TextPrimary)
+            Spacer(Modifier.weight(1f))
+            Text(
+                if (note.isBlank()) "未填写" else "共 ${note.length} 字",
+                style = AppText.num(AppText.Caption),
+                color = AppColors.TextTertiary,
+            )
+        }
+        Spacer(Modifier.height(10.dp))
+        if (note.isBlank()) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(AppDimens.RadiusMd))
+                    .background(AppColors.Muted.copy(alpha = 0.55f))
+                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_note),
+                    contentDescription = null,
+                    modifier = Modifier.size(15.dp),
+                    tint = AppColors.TextTertiary,
+                )
+                Text(
+                    "无备注",
+                    style = AppText.Caption,
+                    color = AppColors.TextTertiary,
+                    modifier = Modifier.weight(1f).testTag("detail_note"),
+                )
+            }
+        } else {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(AppDimens.RadiusMd))
+                    .background(AppColors.Muted.copy(alpha = 0.55f))
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+            ) {
+                Text(
+                    note,
+                    style = AppText.Body,
+                    color = AppColors.TextPrimary,
+                    modifier = Modifier.testTag("detail_note"),
+                )
+            }
+        }
+    }
+}
+
+/** 现场照片卡：数量胶囊 + 统一圆角缩略图网格（最多 3 张，等宽），无照片时克制空状态。 */
+@Composable
+private fun DetailPhotoCard(photos: List<String>) {
+    val shape = RoundedCornerShape(AppDimens.CardCorner)
+    val count = photos.size
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .appShadow(AppShadows.Card, shape)
+            .background(AppColors.CardBackground, shape)
+            .padding(16.dp),
+    ) {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_camera),
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+                tint = AppColors.PrimaryDark,
+            )
+            Text(
+                "现场照片",
+                style = AppText.Section,
+                color = AppColors.TextPrimary,
+                modifier = Modifier.weight(1f),
+            )
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(if (count > 0) AppColors.PrimarySoft else AppColors.Muted)
+                    .padding(horizontal = 9.dp, vertical = 3.dp),
+            ) {
+                Text(
+                    "$count / 3",
+                    style = AppText.metric(12f),
+                    color = if (count > 0) AppColors.OnPrimarySoft else AppColors.TextSecondary,
+                )
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        if (photos.isEmpty()) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(AppDimens.RadiusMd))
+                    .background(AppColors.Muted.copy(alpha = 0.55f))
+                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Box(
+                    Modifier
+                        .size(32.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(AppColors.Muted),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_gallery),
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                        tint = AppColors.TextTertiary,
+                    )
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Text("本次巡检未上传照片", style = AppText.CaptionMedium, color = AppColors.TextSecondary)
+                    Text("可在填写巡检时通过拍照或相册补充现场照片", style = AppText.Caption, color = AppColors.TextTertiary)
+                }
+            }
+        } else {
+            DetailPhotoGrid(photos)
+        }
+    }
+}
+
+/** 详情页照片网格：一行最多 3 格等宽，统一圆角与间距，点击进入全屏预览。 */
 @Composable
 private fun DetailPhotoGrid(photos: List<String>) {
     var preview by remember { mutableStateOf<Int?>(null) }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        photos.chunked(2).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                row.forEach { name ->
-                    val index = photos.indexOf(name)
-                    Box(
-                        Modifier
-                            .weight(1f)
-                            .aspectRatio(4f / 3f)
-                            .clip(RoundedCornerShape(AppDimens.RadiusMd))
-                            .clickable { preview = index }
-                            .testTag("detail_photo_$index"),
-                    ) {
-                        StoredPhoto(
-                            name = name,
-                            description = "现场照片 ${index + 1}",
-                            modifier = Modifier.fillMaxSize(),
-                            maxSide = 720,
-                            scale = ContentScale.Crop,
-                        )
-                    }
-                }
-                if (row.size == 1) Spacer(Modifier.weight(1f))
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        photos.forEachIndexed { index, name ->
+            val shape = RoundedCornerShape(AppDimens.RadiusMd)
+            Box(
+                Modifier
+                    .weight(1f)
+                    .aspectRatio(1f)
+                    .clip(shape)
+                    .background(AppColors.Muted)
+                    .border(1.dp, Color.Black.copy(alpha = 0.08f), shape)
+                    .clickable { preview = index }
+                    .testTag("detail_photo_$index"),
+            ) {
+                StoredPhoto(
+                    name = name,
+                    description = "现场照片 ${index + 1}",
+                    modifier = Modifier.fillMaxSize(),
+                    maxSide = 720,
+                    scale = ContentScale.Crop,
+                )
+                Text(
+                    "${index + 1}",
+                    style = AppText.metric(10f),
+                    color = Color.White,
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(5.dp)
+                        .clip(RoundedCornerShape(5.dp))
+                        .background(Color(0x8C000000))
+                        .padding(horizontal = 4.dp, vertical = 1.dp),
+                )
             }
+        }
+        // 不足 3 张时用占位撑齐，保证每格等宽
+        repeat(3 - photos.size) {
+            Spacer(Modifier.weight(1f))
         }
     }
     preview?.let { start ->
@@ -614,21 +999,103 @@ private fun DetailPhotoGrid(photos: List<String>) {
     }
 }
 
+/** 其他巡检记录卡：时间线式列表（圆点 + 连接线 + 时间/巡检员 + 备注首行）。 */
 @Composable
-private fun DetailRow(label: String, value: String) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-        Text(
-            label,
-            style = AppText.Caption,
-            color = AppColors.TextSecondary,
-            modifier = Modifier.width(72.dp),
-        )
-        Text(
-            value,
-            style = AppText.Compact,
-            color = AppColors.TextPrimary,
-            modifier = Modifier.weight(1f),
-        )
+private fun DetailHistoryCard(
+    records: List<InspectionRecord>,
+    total: Int,
+    formatTime: (Long) -> String,
+) {
+    val shape = RoundedCornerShape(AppDimens.CardCorner)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .background(AppColors.CardBackground, shape)
+            .border(1.dp, AppColors.Border, shape)
+            .padding(16.dp),
+    ) {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_nav_history),
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+                tint = AppColors.PrimaryDark,
+            )
+            Text(
+                "其他巡检记录",
+                style = AppText.Section,
+                color = AppColors.TextPrimary,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                "$total 条",
+                style = AppText.num(AppText.Caption),
+                color = AppColors.TextTertiary,
+            )
+        }
+        Spacer(Modifier.height(10.dp))
+        records.forEachIndexed { index, other ->
+            val last = index == records.lastIndex
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Column(
+                    Modifier.width(10.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Spacer(Modifier.height(5.dp))
+                    Box(
+                        Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(if (index == 0) AppColors.Primary else AppColors.BorderStrong),
+                    )
+                    if (!last) {
+                        Box(
+                            Modifier
+                                .padding(top = 3.dp)
+                                .width(1.5.dp)
+                                .height(38.dp)
+                                .background(AppColors.Border),
+                        )
+                    }
+                }
+                Column(
+                    Modifier.weight(1f).padding(bottom = if (last) 0.dp else 2.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(
+                            formatTime(other.recordedAt),
+                            style = AppText.num(AppText.Caption, FontWeight.SemiBold),
+                            color = AppColors.TextPrimary,
+                        )
+                        Text(
+                            other.inspectorName.ifBlank { "未填写" },
+                            style = AppText.Caption,
+                            color = AppColors.TextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Text(
+                        other.note.ifBlank { "无备注" },
+                        style = AppText.Caption,
+                        color = AppColors.TextTertiary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
     }
 }
 
