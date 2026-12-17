@@ -85,7 +85,7 @@ room-lab/
 │       └── 其余 *.kt                     文本样式、通用组件与动效
 ├── app/src/androidTest/...              Room DAO 仪器测试
 ├── backend/server.py                    Python 无依赖教学接口
-├── docs/screenshots/                    早期版本界面截图
+├── docs/screenshots/                    界面截图（01–11 早期版本，12–13 当前版本补充）
 └── gradle/libs.versions.toml            依赖版本目录
 ```
 
@@ -220,4 +220,4 @@ macOS / Linux 使用 `./gradlew :app:assembleDebug`。生成的 APK 位于 `app/
 - 高德地图需要有效 Key 和网络；后端地址、明文 HTTP 白名单按 Android 模拟器写死。
 - 应用内相机使用系统旧版 `android.hardware.Camera` API，模拟器上的相机表现可能与真机不同，必要时可改用相册选图。
 
-> 说明：`docs/screenshots/` 中保留了项目早期版本的一组界面截图，当前界面和交互以代码及实际构建结果为准。
+> 说明：`docs/screenshots/` 中 01–11 为项目早期版本界面截图，当前界面和交互以代码及实际构建结果为准；`12_home_dark.png`（深色主题首页）与 `13_form_current.png`（当前版本填写巡检页）为最新补充的运行截图。
