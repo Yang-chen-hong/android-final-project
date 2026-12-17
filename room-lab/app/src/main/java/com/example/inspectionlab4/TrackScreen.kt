@@ -30,6 +30,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
@@ -60,8 +61,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -196,6 +199,74 @@ fun TrackScreen() {
     var saving by remember { mutableStateOf(false) }
     var saveError by remember { mutableStateOf<String?>(null) }
     var trackName by remember { mutableStateOf("") }
+
+    // ---- 历史轨迹管理（重命名 / 删除 / GPX 导出）----
+    var renameTarget by remember { mutableStateOf<TrackEntity?>(null) }
+    var renameText by remember { mutableStateOf("") }
+    var renameError by remember { mutableStateOf<String?>(null) }
+    var renaming by remember { mutableStateOf(false) }
+    var deleteTarget by remember { mutableStateOf<TrackEntity?>(null) }
+    var deleting by remember { mutableStateOf(false) }
+    var exportingId by remember { mutableStateOf<Long?>(null) }
+    var pendingExport by remember { mutableStateOf<PendingTrackExport?>(null) }
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument(TRACK_GPX_MIME_TYPE)
+    ) { uri ->
+        val request = pendingExport
+        pendingExport = null
+        if (uri != null && request != null) {
+            scope.launch {
+                val result = runCatching {
+                    withContext(Dispatchers.IO) {
+                        val output = context.contentResolver.openOutputStream(uri)
+                            ?: error("无法打开导出文件")
+                        output.bufferedWriter(Charsets.UTF_8).use { writer ->
+                            writer.write(request.content)
+                        }
+                    }
+                }
+                result.onSuccess {
+                    toastState.show("已导出 ${request.fileName}")
+                }.onFailure { error ->
+                    toastState.show(
+                        "导出失败：${error.message ?: "无法写入文件"}",
+                        error = true,
+                    )
+                }
+            }
+        }
+    }
+
+    fun exportTrack(track: TrackEntity) {
+        if (exportingId != null) return
+        if (track.pointCount <= 0) {
+            toastState.show("该轨迹没有采样点，无法导出 GPX", error = true)
+            return
+        }
+        exportingId = track.id
+        scope.launch {
+            try {
+                val points = dao.pointsOf(track.id)
+                if (points.isEmpty()) {
+                    toastState.show("该轨迹没有采样点，无法导出 GPX", error = true)
+                } else {
+                    val request = withContext(Dispatchers.IO) {
+                        PendingTrackExport(
+                            fileName = buildTrackGpxFileName(track),
+                            content = buildTrackGpx(track, points),
+                        )
+                    }
+                    pendingExport = request
+                    exportLauncher.launch(request.fileName)
+                }
+            } catch (_: Exception) {
+                toastState.show("准备导出失败，请重试", error = true)
+            } finally {
+                exportingId = null
+            }
+        }
+    }
 
     val hasPending = recorder.points.isNotEmpty() && !recorder.recording
     val ended = savedNow || hasPending
@@ -449,7 +520,7 @@ fun TrackScreen() {
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Text("历史轨迹", style = AppText.Section, color = AppColors.TextPrimary)
-                    Text("点击回放", style = AppText.Caption, color = AppColors.TextSecondary)
+                    Text("点击卡片回放 · 可管理", style = AppText.Caption, color = AppColors.TextSecondary)
                 }
             }
 
@@ -469,6 +540,7 @@ fun TrackScreen() {
                             selected = on,
                             playing = on && replayPlaying,
                             enabled = !recording,
+                            exporting = exportingId == track.id,
                             onClick = {
                                 if (!recording) {
                                     if (track.pointCount <= 0) {
@@ -479,6 +551,13 @@ fun TrackScreen() {
                                     }
                                 }
                             },
+                            onExport = { exportTrack(track) },
+                            onRename = {
+                                renameTarget = track
+                                renameText = track.name
+                                renameError = null
+                            },
+                            onDelete = { deleteTarget = track },
                         )
                         Spacer(Modifier.height(10.dp))
                     }
@@ -616,9 +695,171 @@ fun TrackScreen() {
             },
         )
     }
+
+    // 重命名历史轨迹
+    renameTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = {
+                if (!renaming) {
+                    renameTarget = null
+                    renameError = null
+                }
+            },
+            containerColor = AppColors.Elevated,
+            titleContentColor = AppColors.TextPrimary,
+            textContentColor = AppColors.TextSecondary,
+            title = { Text("重命名轨迹", style = AppText.Title, color = AppColors.TextPrimary) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = renameText,
+                        onValueChange = {
+                            renameText = it.take(MAX_TRACK_NAME_LENGTH)
+                            renameError = null
+                        },
+                        label = { Text("轨迹名称", style = AppText.CaptionMedium) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        textStyle = AppText.Field.copy(color = AppColors.TextPrimary),
+                    )
+                    Text(
+                        "${renameText.length} / $MAX_TRACK_NAME_LENGTH",
+                        style = AppText.Caption,
+                        color = AppColors.TextTertiary,
+                    )
+                    renameError?.let { error ->
+                        Text(
+                            error,
+                            style = AppText.Caption,
+                            color = AppColors.Danger,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !renaming,
+                    onClick = {
+                        if (renaming) return@TextButton
+                        val newName = renameText.trim()
+                        when {
+                            newName.isEmpty() -> renameError = "轨迹名称不能为空"
+                            newName.length > MAX_TRACK_NAME_LENGTH ->
+                                renameError = "轨迹名称最多 $MAX_TRACK_NAME_LENGTH 个字符"
+                            else -> {
+                                renaming = true
+                                renameError = null
+                                scope.launch {
+                                    try {
+                                        val updated = dao.renameTrack(target.id, newName)
+                                        if (updated > 0) {
+                                            renameTarget = null
+                                            toastState.show("已重命名为「$newName」")
+                                        } else {
+                                            renameError = "该轨迹已不存在"
+                                        }
+                                    } catch (_: Exception) {
+                                        renameError = "重命名失败，请重试"
+                                    } finally {
+                                        renaming = false
+                                    }
+                                }
+                            }
+                        }
+                    },
+                ) {
+                    Text(
+                        if (renaming) "保存中…" else "保存",
+                        style = AppText.Button,
+                        color = AppColors.Primary,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !renaming,
+                    onClick = {
+                        renameTarget = null
+                        renameError = null
+                    },
+                ) {
+                    Text("取消", style = AppText.Button, color = AppColors.TextSecondary)
+                }
+            },
+        )
+    }
+
+    // 删除历史轨迹（Room 外键级联删除采样点）
+    deleteTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { if (!deleting) deleteTarget = null },
+            containerColor = AppColors.Elevated,
+            titleContentColor = AppColors.TextPrimary,
+            textContentColor = AppColors.TextSecondary,
+            title = { Text("删除轨迹？", style = AppText.Title, color = AppColors.TextPrimary) },
+            text = {
+                Text(
+                    "将删除「${target.name}」及 ${target.pointCount} 个采样点，删除后无法恢复。",
+                    style = AppText.Body,
+                    color = AppColors.TextSecondary,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !deleting,
+                    onClick = {
+                        if (deleting) return@TextButton
+                        deleting = true
+                        scope.launch {
+                            try {
+                                if (replayId == target.id) stopReplay()
+                                val deleted = dao.deleteTrack(target.id)
+                                if (deleted > 0) {
+                                    if (savedTrackId == target.id) {
+                                        savedNow = false
+                                        savedTrackId = null
+                                        savedDistMeters = 0.0
+                                        savedSecs = 0L
+                                    }
+                                    toastState.show("已删除轨迹「${target.name}」")
+                                } else {
+                                    toastState.show("该轨迹已不存在", error = true)
+                                }
+                                deleteTarget = null
+                            } catch (_: Exception) {
+                                toastState.show("删除失败，请重试", error = true)
+                            } finally {
+                                deleting = false
+                            }
+                        }
+                    },
+                ) {
+                    Text(
+                        if (deleting) "删除中…" else "删除",
+                        style = AppText.Button,
+                        color = AppColors.Danger,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !deleting,
+                    onClick = { deleteTarget = null },
+                ) {
+                    Text("取消", style = AppText.Button, color = AppColors.TextSecondary)
+                }
+            },
+        )
+    }
 }
 
 private val AppPageHPadding = 16.dp
+private const val MAX_TRACK_NAME_LENGTH = 60
+
+private data class PendingTrackExport(
+    val fileName: String,
+    val content: String,
+)
 
 /** 让卡片向上重叠 [offset] 并相应减少自身占位高度（对应 Figma 负 margin，如 `-mt-6`）。 */
 private fun Modifier.overlapTop(offset: Dp): Modifier = layout { measurable, constraints ->
@@ -1069,12 +1310,16 @@ private fun TrackHistoryCard(
     selected: Boolean,
     playing: Boolean,
     enabled: Boolean,
+    exporting: Boolean,
     onClick: () -> Unit,
+    onExport: () -> Unit,
+    onRename: () -> Unit,
+    onDelete: () -> Unit,
 ) {
     val shape = RoundedCornerShape(16.dp)
     val interaction = remember { MutableInteractionSource() }
     val bg = if (selected) AppColors.PrimarySoft else AppColors.CardBackground
-    Row(
+    Column(
         Modifier
             .fillMaxWidth()
             .pressScale(interaction)
@@ -1084,67 +1329,118 @@ private fun TrackHistoryCard(
             .then(
                 if (selected) Modifier.border(2.dp, AppColors.PrimaryDark, shape) else Modifier
             )
-            .clickable(
-                interactionSource = interaction,
-                indication = null,
-                enabled = enabled,
-                onClick = onClick,
-            )
-            .padding(14.dp)
-            .testTag(if (selected) "track_card_selected" else "track_card"),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        // 左：固定 44dp 播放块（Figma size-11 rounded-xl bg-brand text-lime）
-        Box(
+        Row(
             Modifier
-                .size(44.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(AppColors.Primary),
-            contentAlignment = Alignment.Center,
+                .fillMaxWidth()
+                .clickable(
+                    interactionSource = interaction,
+                    indication = null,
+                    enabled = enabled,
+                    onClick = onClick,
+                )
+                .padding(14.dp)
+                .testTag(if (selected) "track_card_selected" else "track_card"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Icon(
-                painterResource(if (selected && playing) R.drawable.ic_pause else R.drawable.ic_play),
-                contentDescription = if (selected && playing) "暂停回放" else "回放轨迹",
-                modifier = Modifier.size(18.dp),
-                tint = AppColors.Accent,
-            )
+            // 左：固定 44dp 播放块（Figma size-11 rounded-xl bg-brand text-lime）
+            Box(
+                Modifier
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(AppColors.Primary),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painterResource(if (selected && playing) R.drawable.ic_pause else R.drawable.ic_play),
+                    contentDescription = if (selected && playing) "暂停回放" else "回放轨迹",
+                    modifier = Modifier.size(18.dp),
+                    tint = AppColors.Accent,
+                )
+            }
+            // 中：名称 + 开始时间，weight 吃掉剩余宽度并强制省略
+            Column(Modifier.weight(1f)) {
+                Text(
+                    track.name,
+                    style = AppText.Card,
+                    color = AppColors.TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    "${trackTimeFormat.format(Date(track.startedAt))} 开始",
+                    style = AppText.num(AppText.Caption),
+                    color = AppColors.TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+            // 右：统计信息独立成列、整体右对齐；距离在上，时长 · 点数在下
+            Column(horizontalAlignment = Alignment.End) {
+                Text(
+                    formatDistance(track.distanceMeters),
+                    style = AppText.num(AppText.ButtonSmall, FontWeight.SemiBold),
+                    color = AppColors.TextPrimary,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+                Text(
+                    "${formatDuration(track.endedAt - track.startedAt)} · ${track.pointCount} 点",
+                    style = AppText.num(AppText.Caption, FontWeight.Medium),
+                    color = AppColors.TextSecondary,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.padding(top = 3.dp),
+                )
+            }
         }
-        // 中：名称 + 开始时间，weight 吃掉剩余宽度并强制省略
-        Column(Modifier.weight(1f)) {
-            Text(
-                track.name,
-                style = AppText.Card,
-                color = AppColors.TextPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                "${trackTimeFormat.format(Date(track.startedAt))} 开始",
-                style = AppText.num(AppText.Caption),
-                color = AppColors.TextSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 2.dp),
-            )
-        }
-        // 右：统计信息独立成列、整体右对齐；距离在上，时长 · 点数在下
-        Column(horizontalAlignment = Alignment.End) {
-            Text(
-                formatDistance(track.distanceMeters),
-                style = AppText.num(AppText.ButtonSmall, FontWeight.SemiBold),
-                color = AppColors.TextPrimary,
-                maxLines = 1,
-                softWrap = false,
-            )
-            Text(
-                "${formatDuration(track.endedAt - track.startedAt)} · ${track.pointCount} 点",
-                style = AppText.num(AppText.Caption, FontWeight.Medium),
-                color = AppColors.TextSecondary,
-                maxLines = 1,
-                softWrap = false,
-                modifier = Modifier.padding(top = 3.dp),
-            )
+        HorizontalDivider(
+            modifier = Modifier.padding(horizontal = 12.dp),
+            thickness = 1.dp,
+            color = AppColors.Border.copy(alpha = 0.65f),
+        )
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TextButton(
+                onClick = onExport,
+                enabled = enabled && !exporting,
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+            ) {
+                Text(
+                    if (exporting) "导出中…" else "导出 GPX",
+                    style = AppText.ButtonSmall,
+                    color = if (enabled && !exporting) AppColors.Primary else AppColors.TextTertiary,
+                )
+            }
+            TextButton(
+                onClick = onRename,
+                enabled = enabled,
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+            ) {
+                Text(
+                    "重命名",
+                    style = AppText.ButtonSmall,
+                    color = if (enabled) AppColors.Primary else AppColors.TextTertiary,
+                )
+            }
+            TextButton(
+                onClick = onDelete,
+                enabled = enabled,
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+            ) {
+                Text(
+                    "删除",
+                    style = AppText.ButtonSmall,
+                    color = if (enabled) AppColors.Danger else AppColors.TextTertiary,
+                )
+            }
         }
     }
 }

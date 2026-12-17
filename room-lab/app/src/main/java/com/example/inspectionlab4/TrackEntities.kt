@@ -56,4 +56,10 @@ interface TrackDao {
 
     @Query("SELECT * FROM track_points WHERE trackId = :trackId ORDER BY timeMillis")
     suspend fun pointsOf(trackId: Long): List<TrackPointEntity>
+
+    @Query("UPDATE tracks SET name = :name WHERE id = :trackId")
+    suspend fun renameTrack(trackId: Long, name: String): Int
+
+    @Query("DELETE FROM tracks WHERE id = :trackId")
+    suspend fun deleteTrack(trackId: Long): Int
 }
