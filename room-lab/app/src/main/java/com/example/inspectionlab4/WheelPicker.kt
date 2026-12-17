@@ -1,6 +1,7 @@
 package com.example.inspectionlab4
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,13 +19,19 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 
 /** 滚轮条目。 */
@@ -66,7 +73,14 @@ fun WheelPicker(
         }
     }
 
-    Box(modifier.height(rowHeight * 5)) {
+    val scope = rememberCoroutineScope()
+    Box(
+        modifier
+            .height(rowHeight * 5)
+            .semantics {
+                contentDescription = "日期滚轮，当前选中 ${items.getOrNull(center)?.label ?: ""}"
+            },
+    ) {
         // 中间选中高亮条
         Box(
             Modifier
@@ -95,7 +109,15 @@ fun WheelPicker(
                             scaleX = scale
                             scaleY = scale
                             alpha = (1f - absDistance * 0.3f).coerceAtLeast(0.15f)
-                        },
+                        }
+                        // TalkBack 用户无法做滚动手势：点击条目即滚到中央选中
+                        .clickable(
+                            role = Role.Button,
+                            onClickLabel = "选择 ${item.label}",
+                        ) {
+                            scope.launch { state.animateScrollToItem(index) }
+                        }
+                        .semantics { this.selected = absDistance == 0 },
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(

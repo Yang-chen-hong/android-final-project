@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- 巡检现场照片目录（InspectionForm.photoFile 写入 filesDir/inspection-photos） -->
+    <files-path name="inspection_photos" path="inspection-photos/" />
+    <!-- 设备二维码图片（DeviceDetailScreen 写入 filesDir/qr-codes，用于系统分享） -->
+    <files-path name="qr_codes" path="qr-codes/" />
+</paths>

@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -55,6 +56,12 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -676,7 +683,12 @@ private fun TrackMapHero(
             verticalAlignment = Alignment.Top,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text("定位与轨迹", style = AppText.Display, color = AppColors.TextPrimary)
+            Text(
+                "定位与轨迹",
+                style = AppText.Display,
+                color = AppColors.TextPrimary,
+                modifier = Modifier.semantics { heading() },
+            )
             Row(
                 Modifier
                     .padding(top = 4.dp)
@@ -705,6 +717,7 @@ private fun TrackMapHero(
                 .appShadow(AppShadows.Card, RoundedCornerShape(999.dp))
                 .clip(RoundedCornerShape(999.dp))
                 .background(AppColors.CardBackground.copy(alpha = 0.95f))
+                .semantics { liveRegion = LiveRegionMode.Polite }
                 .padding(start = 12.dp, end = 16.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -728,8 +741,8 @@ private fun TrackMapHero(
         ) {
             Box(
                 Modifier
-                    .size(44.dp)
-                    .clickable(onClick = onLocate),
+                    .size(48.dp)
+                    .clickable(role = Role.Button, onClick = onLocate),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -739,12 +752,12 @@ private fun TrackMapHero(
                     tint = AppColors.TextSecondary,
                 )
             }
-            // 固定 44dp 宽：若用 fillMaxWidth，会把外层 wrap-content 的 Column 撑成整屏宽（图块铺满整行）
-            Box(Modifier.width(44.dp).height(1.dp).background(AppColors.Border))
+            // 固定 48dp 宽：若用 fillMaxWidth，会把外层 wrap-content 的 Column 撑成整屏宽（图块铺满整行）
+            Box(Modifier.width(48.dp).height(1.dp).background(AppColors.Border))
             Box(
                 Modifier
-                    .size(44.dp)
-                    .clickable(onClick = onLayers),
+                    .size(48.dp)
+                    .clickable(role = Role.Button, onClick = onLayers),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -896,6 +909,7 @@ private fun SavedBanner(text: String, onReplay: () -> Unit) {
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
             .background(AppColors.SuccessSoft)
+            .semantics { liveRegion = LiveRegionMode.Polite }
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -916,9 +930,10 @@ private fun SavedBanner(text: String, onReplay: () -> Unit) {
         )
         Row(
             Modifier
+                .heightIn(min = 48.dp)
                 .clip(RoundedCornerShape(999.dp))
                 .background(AppColors.CardBackground)
-                .clickable(onClick = onReplay)
+                .clickable(role = Role.Button, onClick = onReplay)
                 .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -980,10 +995,12 @@ private fun ReplayCard(
             }
             Box(
                 Modifier
+                    .heightIn(min = 48.dp)
                     .clip(RoundedCornerShape(999.dp))
                     .background(Color.White.copy(alpha = 0.15f))
-                    .clickable(onClick = onExit)
+                    .clickable(role = Role.Button, onClickLabel = "退出回放", onClick = onExit)
                     .padding(horizontal = 14.dp, vertical = 11.dp),
+                contentAlignment = Alignment.Center,
             ) {
                 Text("退出回放", style = AppText.ButtonSmall, color = AppColors.OnHero)
             }
@@ -1000,7 +1017,7 @@ private fun ReplayCard(
                     .size(48.dp)
                     .clip(CircleShape)
                     .background(AppColors.Accent)
-                    .clickable(onClick = onToggle),
+                    .clickable(role = Role.Button, onClick = onToggle),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -1020,7 +1037,11 @@ private fun ReplayCard(
                 value = index.toFloat(),
                 onValueChange = { onSeek(it.roundToInt()) },
                 valueRange = 0f..max(1, total - 1).toFloat(),
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .semantics {
+                        stateDescription = "回放进度 ${if (total <= 1) 0 else index * 100 / (total - 1)}%"
+                    },
                 colors = SliderDefaults.colors(
                     thumbColor = AppColors.Accent,
                     activeTrackColor = AppColors.Accent,
@@ -1088,8 +1109,14 @@ private fun TrackHistoryCard(
                 interactionSource = interaction,
                 indication = null,
                 enabled = enabled,
+                role = Role.Button,
                 onClick = onClick,
             )
+            .semantics {
+                if (selected) {
+                    stateDescription = if (playing) "正在回放" else "已选中，等待回放"
+                }
+            }
             .padding(14.dp)
             .testTag(if (selected) "track_card_selected" else "track_card"),
         verticalAlignment = Alignment.CenterVertically,

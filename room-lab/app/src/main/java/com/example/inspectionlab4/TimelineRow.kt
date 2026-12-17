@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -55,7 +56,13 @@ fun TimelineRow(
             .clip(shape)
             .background(AppColors.CardBackground)
             .pressScale(interaction)
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                role = Role.Button,
+                onClickLabel = "查看巡检详情",
+                onClick = onClick,
+            )
             .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -68,7 +75,8 @@ fun TimelineRow(
             if (thumbnail != null) {
                 StoredPhoto(
                     name = thumbnail,
-                    description = title,
+                    // 整行已朗读设备名，缩略图不再重复描述
+                    description = null,
                     modifier = Modifier.fillMaxWidth().height(56.dp),
                     maxSide = 240,
                     scale = ContentScale.Crop,

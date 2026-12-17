@@ -13,6 +13,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -63,6 +64,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -283,7 +291,9 @@ fun MessagePanel(
     val container = if (isError) AppColors.DangerSoft else AppColors.PrimarySoft
     val accent = if (isError) AppColors.Danger else AppColors.OnPrimarySoft
     Card(
-        modifier.fillMaxWidth(),
+        modifier.fillMaxWidth().semantics {
+            if (isError) liveRegion = LiveRegionMode.Polite
+        },
         shape = RoundedCornerShape(AppDimens.BarCorner),
         colors = CardDefaults.cardColors(containerColor = container),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
@@ -301,15 +311,20 @@ fun MessagePanel(
                 modifier = Modifier.weight(1f),
             )
             if (actionText != null && onAction != null) {
-                Text(
-                    actionText,
-                    style = AppText.ButtonSmall,
-                    color = accent,
-                    modifier = Modifier
+                Box(
+                    Modifier
+                        .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(8.dp))
-                        .clickable(onClick = onAction)
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
-                )
+                        .clickable(role = Role.Button, onClick = onAction)
+                        .padding(horizontal = 8.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        actionText,
+                        style = AppText.ButtonSmall,
+                        color = accent,
+                    )
+                }
             }
         }
     }
@@ -328,25 +343,32 @@ fun AppTopBar(
     trailing: @Composable (() -> Unit)? = null,
 ) {
     Row(
-        modifier.fillMaxWidth().padding(horizontal = AppDimens.PagePadding, vertical = 10.dp),
+        modifier.fillMaxWidth().padding(horizontal = AppDimens.PagePadding, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (onBack != null) {
             Box(
                 Modifier
-                    .size(40.dp)
+                    .size(48.dp)
                     .clip(CircleShape)
-                    .background(AppColors.Muted)
-                    .clickable(onClick = onBack),
+                    .clickable(role = Role.Button, onClick = onBack),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    painterResource(R.drawable.ic_arrow_back),
-                    contentDescription = "返回",
-                    modifier = Modifier.size(20.dp),
-                    tint = AppColors.TextPrimary,
-                )
+                Box(
+                    Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(AppColors.Muted),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_arrow_back),
+                        contentDescription = "返回",
+                        modifier = Modifier.size(20.dp),
+                        tint = AppColors.TextPrimary,
+                    )
+                }
             }
         }
         Column(Modifier.weight(1f)) {
@@ -370,7 +392,7 @@ fun AppSearchField(
     Row(
         modifier
             .fillMaxWidth()
-            .height(46.dp)
+            .heightIn(min = 46.dp)
             .clip(RoundedCornerShape(AppDimens.ButtonCorner))
             .background(AppColors.Muted)
             .padding(horizontal = 12.dp),
@@ -380,7 +402,12 @@ fun AppSearchField(
         Spacer(Modifier.width(8.dp))
         Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
             if (value.isEmpty()) {
-                Text(placeholder, style = AppText.Placeholder, color = AppColors.TextTertiary)
+                Text(
+                    placeholder,
+                    style = AppText.Placeholder,
+                    color = AppColors.TextTertiary,
+                    modifier = Modifier.clearAndSetSemantics {},
+                )
             }
             BasicTextField(
                 value = value,
@@ -388,16 +415,26 @@ fun AppSearchField(
                 singleLine = true,
                 textStyle = AppText.Field.copy(color = AppColors.TextPrimary),
                 cursorBrush = SolidColor(AppColors.Primary),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics { contentDescription = placeholder },
             )
         }
         if (value.isNotEmpty()) {
-            Icon(
-                painterResource(R.drawable.ic_close),
-                contentDescription = "清除",
-                modifier = Modifier.size(18.dp).clip(CircleShape).clickable { onValueChange("") },
-                tint = AppColors.TextTertiary,
-            )
+            Box(
+                Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .clickable(role = Role.Button, onClickLabel = "清除搜索内容") { onValueChange("") },
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_close),
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                    tint = AppColors.TextTertiary,
+                )
+            }
         }
     }
 }
@@ -420,44 +457,58 @@ fun AppFilterChips(
     selected: String,
     onSelect: (String) -> Unit,
     modifier: Modifier = Modifier,
+    compact: Boolean = false,
 ) {
     Row(
         modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp),
     ) {
         items.forEach { item ->
             val on = item.value == selected
-            Row(
+            // 外层至少 48dp 保证触控热区；compact 仅缩小内部视觉胶囊高度，不缩小热区。
+            Box(
                 Modifier
+                    .heightIn(min = 48.dp)
                     .clip(RoundedCornerShape(999.dp))
-                    .background(if (on) AppColors.Primary else AppColors.CardBackground)
-                    .then(
-                        if (on) Modifier else Modifier.appShadow(2.dp, RoundedCornerShape(999.dp))
-                    )
-                    .clickable { onSelect(item.value) }
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    .clickable(role = Role.Tab) { onSelect(item.value) }
+                    .semantics { this.selected = on },
+                contentAlignment = Alignment.Center,
             ) {
-                if (item.iconRes != null) {
-                    Icon(
-                        painterResource(item.iconRes),
-                        null,
-                        Modifier.size(14.dp),
-                        tint = if (on) Color.White else AppColors.TextSecondary,
-                    )
-                }
-                Text(
-                    item.label,
-                    style = AppText.ButtonSmall,
-                    color = if (on) Color.White else AppColors.TextSecondary,
-                )
-                if (item.count != null) {
+                Row(
+                    Modifier
+                        .then(if (compact) Modifier.height(36.dp) else Modifier.heightIn(min = 48.dp))
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(if (on) AppColors.Primary else AppColors.CardBackground)
+                        .then(
+                            if (on) Modifier else Modifier.appShadow(2.dp, RoundedCornerShape(999.dp))
+                        )
+                        .padding(
+                            horizontal = if (compact) 11.dp else 14.dp,
+                            vertical = if (compact) 0.dp else 8.dp,
+                        ),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 5.dp),
+                ) {
+                    if (item.iconRes != null) {
+                        Icon(
+                            painterResource(item.iconRes),
+                            null,
+                            Modifier.size(14.dp),
+                            tint = if (on) Color.White else AppColors.TextSecondary,
+                        )
+                    }
                     Text(
-                        item.count.toString(),
-                        style = AppText.metric(11.5f),
-                        color = if (on) Color.White.copy(alpha = 0.8f) else AppColors.TextTertiary,
+                        item.label,
+                        style = AppText.ButtonSmall,
+                        color = if (on) Color.White else AppColors.TextSecondary,
                     )
+                    if (item.count != null) {
+                        Text(
+                            item.count.toString(),
+                            style = AppText.metric(11.5f),
+                            color = if (on) Color.White.copy(alpha = 0.8f) else AppColors.TextTertiary,
+                        )
+                    }
                 }
             }
         }
@@ -471,6 +522,7 @@ fun AppSwitch(
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     label: String? = null,
+    interactive: Boolean = true,
 ) {
     val thumb by animateDpAsState(
         targetValue = if (checked) 24.dp else 0.dp,
@@ -487,23 +539,39 @@ fun AppSwitch(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Box(
+        // interactive=false 时只画外观，交互交给外层（如整卡 toggleable），避免嵌套重复朗读。
+        val touchModifier = if (interactive) {
+            Modifier
+                .width(56.dp)
+                .height(48.dp)
+                .toggleable(
+                    value = checked,
+                    onValueChange = onCheckedChange,
+                    role = Role.Switch,
+                )
+        } else {
             Modifier
                 .width(56.dp)
                 .height(32.dp)
-                .clip(CircleShape)
-                .background(track)
-                .border(1.dp, if (checked) Color.Transparent else AppColors.Border, CircleShape)
-                .clickable { onCheckedChange(!checked) },
-        ) {
+        }
+        Box(touchModifier, contentAlignment = Alignment.Center) {
             Box(
                 Modifier
-                    .offset(x = 4.dp + thumb, y = 4.dp)
-                    .size(24.dp)
+                    .width(56.dp)
+                    .height(32.dp)
                     .clip(CircleShape)
-                    .background(Color.White)
-                    .appShadow(2.dp, CircleShape),
-            )
+                    .background(track)
+                    .border(1.dp, if (checked) Color.Transparent else AppColors.Border, CircleShape),
+            ) {
+                Box(
+                    Modifier
+                        .offset(x = 4.dp + thumb, y = 4.dp)
+                        .size(24.dp)
+                        .clip(CircleShape)
+                        .background(Color.White)
+                        .appShadow(2.dp, CircleShape),
+                )
+            }
         }
         if (label != null) {
             Text(label, style = AppText.Value, color = AppColors.TextPrimary)
@@ -549,7 +617,8 @@ fun AppSnackbar(
             .fillMaxWidth()
             .clip(RoundedCornerShape(AppDimens.RadiusMd))
             .background(if (isError) AppColors.Danger else AppColors.TextPrimary)
-            .padding(horizontal = 14.dp, vertical = 12.dp),
+            .semantics { liveRegion = LiveRegionMode.Polite }
+            .padding(horizontal = 14.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -561,15 +630,20 @@ fun AppSnackbar(
         )
         Text(text, style = AppText.Compact, color = Color.White, modifier = Modifier.weight(1f))
         if (actionText != null && onAction != null) {
-            Text(
-                actionText,
-                style = AppText.Button,
-                color = AppColors.Accent,
-                modifier = Modifier
+            Box(
+                Modifier
+                    .heightIn(min = 48.dp)
                     .clip(RoundedCornerShape(999.dp))
-                    .clickable(onClick = onAction)
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-            )
+                    .clickable(role = Role.Button, onClick = onAction)
+                    .padding(horizontal = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    actionText,
+                    style = AppText.Button,
+                    color = AppColors.Accent,
+                )
+            }
         }
     }
 }
@@ -645,6 +719,7 @@ fun AppErrorState(
             .fillMaxWidth()
             .clip(RoundedCornerShape(AppDimens.CardCorner))
             .background(AppColors.DangerSoft)
+            .semantics { liveRegion = LiveRegionMode.Polite }
             .padding(horizontal = 14.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),

@@ -41,6 +41,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.delay
@@ -192,7 +196,7 @@ internal fun InspectionCamera(remaining: Int, onBack: () -> Unit, onPhoto: (Byte
                         .heightIn(min = 52.dp)
                         .clip(RoundedCornerShape(AppDimens.ButtonCorner))
                         .background(Color.White.copy(alpha = 0.16f))
-                        .clickable { captured = null }
+                        .clickable(role = Role.Button) { captured = null }
                         .testTag("camera_retake"),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -204,7 +208,7 @@ internal fun InspectionCamera(remaining: Int, onBack: () -> Unit, onPhoto: (Byte
                         .heightIn(min = 52.dp)
                         .clip(RoundedCornerShape(AppDimens.ButtonCorner))
                         .background(AppColors.Accent)
-                        .clickable {
+                        .clickable(role = Role.Button) {
                             val bytes = captured
                             if (bytes != null) {
                                 captured = null
@@ -229,7 +233,10 @@ internal fun InspectionCamera(remaining: Int, onBack: () -> Unit, onPhoto: (Byte
                     .size(76.dp)
                     .clip(CircleShape)
                     .border(4.dp, Color.White, CircleShape)
-                    .clickable(enabled = camera != null && !shooting) {
+                    .clickable(
+                        enabled = camera != null && !shooting,
+                        role = Role.Button,
+                    ) {
                         val activeCamera = camera ?: return@clickable
                         shooting = true
                         try {
@@ -244,6 +251,10 @@ internal fun InspectionCamera(remaining: Int, onBack: () -> Unit, onPhoto: (Byte
                             releaseCamera()
                             error = "拍照失败，请返回后重试"
                         }
+                    }
+                    .semantics {
+                        contentDescription = "拍照快门"
+                        if (shooting) stateDescription = "正在拍摄"
                     }
                     .testTag("shutter"),
                 contentAlignment = Alignment.Center,

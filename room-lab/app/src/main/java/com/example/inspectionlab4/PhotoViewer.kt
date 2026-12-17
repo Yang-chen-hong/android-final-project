@@ -25,6 +25,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
@@ -78,7 +83,10 @@ fun PhotoViewer(
                     "${pagerState.currentPage + 1} / ${names.size}",
                     style = AppText.num(AppText.ButtonSmall),
                     color = Color.White,
-                    modifier = Modifier.weight(1f).padding(start = 8.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(start = 8.dp)
+                        .semantics { liveRegion = LiveRegionMode.Polite },
                 )
                 if (onDelete != null) {
                     IconButton(onClick = { onDelete(names[pagerState.currentPage]) }) {
@@ -106,16 +114,20 @@ fun PhotoViewer(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 names.forEachIndexed { index, name ->
-                    val selected = index == pagerState.currentPage
+                    val isCurrent = index == pagerState.currentPage
                     Box(
                         Modifier
                             .size(52.dp)
                             .clip(RoundedCornerShape(10.dp))
                             .then(
-                                if (selected) Modifier.border(2.dp, Color.White, RoundedCornerShape(10.dp))
+                                if (isCurrent) Modifier.border(2.dp, Color.White, RoundedCornerShape(10.dp))
                                 else Modifier
                             )
-                            .clickable { scope.launch { pagerState.animateScrollToPage(index) } },
+                            .clickable(
+                                role = Role.Button,
+                                onClickLabel = "查看第 ${index + 1} 张照片",
+                            ) { scope.launch { pagerState.animateScrollToPage(index) } }
+                            .semantics { selected = isCurrent },
                     ) {
                         StoredPhoto(
                             name = name,

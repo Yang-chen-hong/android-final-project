@@ -50,6 +50,9 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.hypot
 import kotlin.math.max
 
@@ -64,15 +67,29 @@ class MainActivity : ComponentActivity() {
             if (AppTheme.systemDark != systemDark) AppTheme.systemDark = systemDark
             savedMode?.let { if (AppTheme.mode != it) AppTheme.mode = it }
             InspectionTheme {
-                InspectionApp(InspectionDatabase.get(applicationContext).recordDao())
+                val db = InspectionDatabase.get(applicationContext)
+                InspectionApp(db.recordDao(), db.deviceDao())
             }
         }
     }
 }
 
 private val taskSaver = Saver<InspectionTask?, ArrayList<String>>(
-    save = { task -> task?.let { arrayListOf(it.id, it.deviceName, it.location, it.status) } },
-    restore = { InspectionTask(it[0], it[1], it[2], it[3]) },
+    save = { task ->
+        task?.let {
+            arrayListOf(
+                it.id, it.deviceName, it.location, it.status,
+                it.deviceId ?: "", if (it.initialAbnormal) "1" else "0",
+            )
+        }
+    },
+    restore = {
+        InspectionTask(
+            it[0], it[1], it[2], it[3],
+            deviceId = it.getOrNull(4)?.ifEmpty { null },
+            initialAbnormal = it.getOrNull(5) == "1",
+        )
+    },
 )
 
 /** 底部导航配置：图标使用 res/drawable 内的 Material 矢量图，尺寸统一。 */
@@ -90,14 +107,23 @@ private data class PendingReveal(val tab: Int)
 private const val TAG = "Reveal"
 
 @Composable
-fun InspectionApp(recordDao: InspectionRecordDao) {
+fun InspectionApp(recordDao: InspectionRecordDao, deviceDao: DeviceDao) {
     val scope = rememberCoroutineScope()
     val controller = remember(scope) { InspectionController(scope) }
     var tab by rememberSaveable { mutableStateOf(0) }
     var task by rememberSaveable(stateSaver = taskSaver) { mutableStateOf<InspectionTask?>(null) }
     var detailId by rememberSaveable { mutableStateOf<Long?>(null) }
+    // 二维码智能巡检导航状态：设备详情 / 扫码 / 设备档案列表
+    var deviceId by rememberSaveable { mutableStateOf<String?>(null) }
+    var scanOpen by rememberSaveable { mutableStateOf(false) }
+    var devicesOpen by rememberSaveable { mutableStateOf(false) }
     // 保留每个 tab 的滚动位置与输入内容，切页不丢状态。
     val tabStateHolder = rememberSaveableStateHolder()
+
+    // 首次启动播种演示设备档案（INSERT OR IGNORE：幂等，不覆盖已有档案；失败不阻塞页面）
+    LaunchedEffect(deviceDao) {
+        withContext(Dispatchers.IO) { runCatching { seedDemoDevices(deviceDao) } }
+    }
 
     // ---- 圆形扩散转场状态 ----
     val capture = rememberGraphicsLayer()
@@ -142,6 +168,9 @@ fun InspectionApp(recordDao: InspectionRecordDao) {
         Column(Modifier.systemBarsPadding().displayCutoutPadding().fillMaxSize()) {
             val selectedTask = task
             val selectedId = detailId
+            val selectedDeviceId = deviceId
+            val scanVisible = scanOpen
+            val devicesVisible = devicesOpen
             when {
                 selectedId != null -> {
                     BackHandler { detailId = null }
@@ -157,6 +186,43 @@ fun InspectionApp(recordDao: InspectionRecordDao) {
                         detailId = id
                     },
                 )
+                selectedDeviceId != null -> {
+                    BackHandler { deviceId = null }
+                    DeviceDetailScreen(
+                        deviceId = selectedDeviceId,
+                        deviceDao = deviceDao,
+                        recordDao = recordDao,
+                        onBack = { deviceId = null },
+                        onInspect = { task = it },
+                        onOpenRecord = { detailId = it },
+                    )
+                }
+                scanVisible -> {
+                    BackHandler { scanOpen = false }
+                    QrScanScreen(
+                        deviceDao = deviceDao,
+                        onBack = { scanOpen = false },
+                        onFound = { found ->
+                            scanOpen = false
+                            deviceId = found
+                        },
+                        onOpenDevices = {
+                            scanOpen = false
+                            devicesOpen = true
+                        },
+                    )
+                }
+                devicesVisible -> {
+                    BackHandler { devicesOpen = false }
+                    DeviceListScreen(
+                        deviceDao = deviceDao,
+                        onBack = { devicesOpen = false },
+                        onOpenDevice = { id ->
+                            devicesOpen = false
+                            deviceId = id
+                        },
+                    )
+                }
                 else -> {
                     Box(
                         Modifier
@@ -213,7 +279,12 @@ fun InspectionApp(recordDao: InspectionRecordDao) {
                         ) {
                             tabStateHolder.SaveableStateProvider(tab) {
                                 when (tab) {
-                                    0 -> InspectionScreen(controller, recordDao, onOpen = { task = it })
+                                    0 -> InspectionScreen(
+                                        controller,
+                                        recordDao,
+                                        onOpen = { task = it },
+                                        onOpenScan = { scanOpen = true },
+                                    )
                                     1 -> InspectionHistoryScreen(recordDao, onOpen = { detailId = it })
                                     else -> TrackScreen()
                                 }
@@ -248,7 +319,8 @@ private fun AppBottomBar(current: Int, onSelect: (Int, Offset) -> Unit) {
                 icon = {
                     Icon(
                         painter = painterResource(item.iconRes),
-                        contentDescription = item.label,
+                        // label 已由 NavigationBarItem 朗读，图标不再重复描述
+                        contentDescription = null,
                         modifier = Modifier.size(22.dp),
                     )
                 },

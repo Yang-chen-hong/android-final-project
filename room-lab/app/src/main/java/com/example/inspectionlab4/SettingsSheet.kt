@@ -10,9 +10,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -33,6 +35,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
@@ -83,7 +90,12 @@ fun SettingsSheet(dao: InspectionRecordDao, onDismiss: () -> Unit) {
                 .padding(bottom = 28.dp),
         ) {
             // 标题 · t-title mb-3
-            Text("设置", style = AppText.Title, color = AppColors.TextPrimary)
+            Text(
+                "设置",
+                style = AppText.Title,
+                color = AppColors.TextPrimary,
+                modifier = Modifier.semantics { heading() },
+            )
             Spacer(Modifier.height(12.dp))
 
             // 外观 · t-label mb-2
@@ -165,7 +177,12 @@ fun SettingsSheet(dao: InspectionRecordDao, onDismiss: () -> Unit) {
                 }
                 debugMsg?.let {
                     Spacer(Modifier.height(8.dp))
-                    Text(it, style = AppText.Caption, color = AppColors.SuccessStrong)
+                    Text(
+                        it,
+                        style = AppText.Caption,
+                        color = AppColors.SuccessStrong,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    )
                 }
             }
         }
@@ -202,10 +219,16 @@ private fun ThemeCard(
     }
     Column(
         modifier
-            .height(72.dp)
+            .heightIn(min = 72.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(if (selected) AppColors.Primary else AppColors.Muted)
-            .clickable(onClick = onClick)
+            // 单选语义：TalkBack 朗读「已选中」并可点选
+            .selectable(
+                selected = selected,
+                role = Role.RadioButton,
+                onClick = onClick,
+            )
+            .padding(vertical = 6.dp)
             .testTag("theme_${mode.name.lowercase()}"),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,

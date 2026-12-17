@@ -40,6 +40,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -81,13 +82,20 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -126,27 +134,40 @@ private fun FormTopBar(location: String, onBack: () -> Unit) {
             .fillMaxWidth()
             .background(AppColors.PageBackground)
             .padding(horizontal = AppDimens.PagePadding)
-            .padding(top = 12.dp, bottom = 6.dp),
+            .padding(top = 8.dp, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Box(
             Modifier
-                .size(40.dp)
+                .size(48.dp)
                 .clip(CircleShape)
-                .background(AppColors.Muted)
-                .clickable(onClick = onBack),
+                .clickable(role = Role.Button, onClick = onBack),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                painterResource(R.drawable.ic_arrow_back),
-                contentDescription = "返回",
-                modifier = Modifier.size(19.dp),
-                tint = AppColors.TextPrimary,
-            )
+            Box(
+                Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(AppColors.Muted),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_arrow_back),
+                    contentDescription = "返回",
+                    modifier = Modifier.size(19.dp),
+                    tint = AppColors.TextPrimary,
+                )
+            }
         }
         Column(Modifier.weight(1f)) {
-            Text("填写巡检", style = AppText.Title, color = AppColors.TextPrimary, maxLines = 1)
+            Text(
+                "填写巡检",
+                style = AppText.Title,
+                color = AppColors.TextPrimary,
+                maxLines = 1,
+                modifier = Modifier.semantics { heading() },
+            )
             Spacer(Modifier.height(3.dp))
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -226,8 +247,8 @@ fun InspectionForm(task: InspectionTask, dao: InspectionRecordDao, onBack: () ->
     var saveState by remember { mutableStateOf(SaveState.IDLE) }
     var removedPhotos by remember(task.id) { mutableStateOf(arrayListOf<String>()) }
     var undoPhoto by remember { mutableStateOf<String?>(null) }
-    // 异常标记（仅本次表单会话内保留；记录表暂无该字段，不持久化）
-    var abnormal by rememberSaveable(task.id) { mutableStateOf(false) }
+    // 异常标记：随记录保存到 isAbnormal；设备详情「异常上报」入口会预置为开启
+    var abnormal by rememberSaveable(task.id) { mutableStateOf(task.initialAbnormal) }
     val records by remember(dao) { dao.observeAll() }.collectAsState(initial = null)
     val lastRecord = records.orEmpty().filter { it.taskId == task.id }.maxByOrNull { it.recordedAt }
     val noteShake = remember { Animatable(0f) }
@@ -554,7 +575,9 @@ fun InspectionForm(task: InspectionTask, dao: InspectionRecordDao, onBack: () ->
                                 location = address,
                                 inspectorName = inspectorName,
                                 note = note,
-                                photoNames = photos.joinToString("\n")
+                                photoNames = photos.joinToString("\n"),
+                                isAbnormal = abnormal,
+                                deviceId = task.deviceId,
                             )
 
                             // 保存到 Room 数据库
@@ -638,7 +661,9 @@ private fun FormFooter(
                 "巡检记录已保存",
                 style = AppText.ButtonSmall,
                 color = AppColors.SuccessStrong,
-                modifier = Modifier.testTag("save_success_text"),
+                modifier = Modifier
+                    .testTag("save_success_text")
+                    .semantics { liveRegion = LiveRegionMode.Polite },
             )
         }
         AnimatedSaveButton(
@@ -698,7 +723,7 @@ private fun PhotoTile(name: String, index: Int, onPreview: () -> Unit, onRemove:
                 .clip(RoundedCornerShape(AppDimens.FieldCorner))
                 .background(AppColors.Muted)
                 .border(1.dp, Color.Black.copy(alpha = 0.10f), RoundedCornerShape(AppDimens.FieldCorner))
-                .clickable(onClick = onPreview),
+                .clickable(role = Role.Button, onClickLabel = "查看大图", onClick = onPreview),
         ) {
             StoredPhoto(name, "现场照片 ${index + 1}", Modifier.fillMaxSize(), 320)
             Text(
@@ -706,6 +731,7 @@ private fun PhotoTile(name: String, index: Int, onPreview: () -> Unit, onRemove:
                 style = AppText.metric(10.5f),
                 color = Color.White,
                 modifier = Modifier
+                    .clearAndSetSemantics {}
                     .align(Alignment.BottomStart)
                     .padding(6.dp)
                     .clip(RoundedCornerShape(6.dp))
@@ -713,24 +739,33 @@ private fun PhotoTile(name: String, index: Int, onPreview: () -> Unit, onRemove:
                     .padding(horizontal = 5.dp, vertical = 1.dp),
             )
         }
-        // 删除钮骑在照片右上角外侧，带 2dp 底色描边；不随照片出现动画缩放
+        // 删除钮骑在照片右上角外侧，带 2dp 底色描边；不随照片出现动画缩放。
+        // 触控区扩大到 48dp，视觉仍是 28dp 圆钮。
         Box(
             Modifier
                 .align(Alignment.TopEnd)
-                .offset(x = 6.dp, y = (-6).dp)
-                .size(28.dp)
+                .offset(x = 16.dp, y = (-16).dp)
+                .zIndex(1f)
+                .size(48.dp)
                 .clip(CircleShape)
-                .background(AppColors.TextPrimary)
-                .border(2.dp, AppColors.CardBackground, CircleShape)
-                .clickable(onClick = onRemove),
+                .clickable(role = Role.Button, onClick = onRemove),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                painterResource(R.drawable.ic_close),
-                contentDescription = "删除照片",
-                modifier = Modifier.size(13.dp),
-                tint = AppColors.PageBackground,
-            )
+            Box(
+                Modifier
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .background(AppColors.TextPrimary)
+                    .border(2.dp, AppColors.CardBackground, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_close),
+                    contentDescription = "删除第 ${index + 1} 张照片",
+                    modifier = Modifier.size(13.dp),
+                    tint = AppColors.PageBackground,
+                )
+            }
         }
     }
 }
@@ -970,10 +1005,11 @@ private fun AbnormalCard(
             .clip(shape)
             .background(AppColors.CardBackground)
             .border(1.dp, if (checked) AppColors.Danger.copy(alpha = 0.35f) else AppColors.Border, shape)
-            .clickable(
+            .toggleable(
+                value = checked,
                 enabled = enabled,
                 role = Role.Switch,
-                onClick = { onCheckedChange(!checked) },
+                onValueChange = onCheckedChange,
             )
             .padding(horizontal = 12.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1007,14 +1043,17 @@ private fun AbnormalCard(
                 overflow = TextOverflow.Ellipsis,
             )
         }
+        // 开关只作视觉呈现：整卡是唯一的 toggleable 语义节点，避免 TalkBack 重复朗读。
         Box(
-            Modifier.alpha(if (enabled) 1f else 0.5f),
+            Modifier
+                .testTag("abnormal_switch")
+                .alpha(if (enabled) 1f else 0.5f),
             contentAlignment = Alignment.Center,
         ) {
             AppSwitch(
                 checked = checked,
-                onCheckedChange = { if (enabled) onCheckedChange(it) },
-                modifier = Modifier.testTag("abnormal_switch"),
+                onCheckedChange = {},
+                interactive = false,
             )
         }
     }
@@ -1039,7 +1078,7 @@ private fun AddressField(
             Modifier
                 .fillMaxWidth()
                 .heightIn(min = AppDimens.FieldHeight)
-                .padding(horizontal = 8.dp, vertical = 8.dp),
+                .padding(horizontal = 8.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -1065,12 +1104,16 @@ private fun AddressField(
                         color = AppColors.TextSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.clearAndSetSemantics {},
                     )
                 }
                 BasicTextField(
                     value = value,
                     onValueChange = onValueChange,
-                    modifier = Modifier.fillMaxWidth().testTag("address"),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("address")
+                        .semantics { contentDescription = "巡检地址" },
                     enabled = enabled,
                     singleLine = true,
                     interactionSource = interaction,
@@ -1080,27 +1123,41 @@ private fun AddressField(
                     cursorBrush = SolidColor(AppColors.Primary),
                 )
             }
+            // 触控区 48dp（视觉仍是 28dp 圆钮，靠右 10dp 对齐原位置）
             Box(
                 Modifier
-                    .size(28.dp)
+                    .size(48.dp)
                     .clip(CircleShape)
-                    .background(AppColors.TextPrimary.copy(alpha = 0.08f))
-                    .clickable(enabled = enabled && value.isNotEmpty()) { onValueChange("") }
+                    .clickable(enabled = enabled && value.isNotEmpty(), role = Role.Button) {
+                        onValueChange("")
+                    }
+                    .semantics {
+                        if (enabled && value.isNotEmpty()) contentDescription = "清除地址"
+                    }
                     .testTag("address_clear"),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    painterResource(R.drawable.ic_close),
-                    contentDescription = "清除地址",
-                    modifier = Modifier.size(14.dp),
-                    tint = if (value.isEmpty()) AppColors.TextTertiary.copy(alpha = 0.45f) else AppColors.TextSecondary,
-                )
+                Box(
+                    Modifier
+                        .offset(x = 10.dp)
+                        .size(28.dp)
+                        .clip(CircleShape)
+                        .background(AppColors.TextPrimary.copy(alpha = 0.08f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_close),
+                        contentDescription = null,
+                        modifier = Modifier.size(14.dp),
+                        tint = if (value.isEmpty()) AppColors.TextTertiary.copy(alpha = 0.45f) else AppColors.TextSecondary,
+                    )
+                }
             }
         }
     }
 }
 
-private fun photoFile(context: Context, name: String): File =
+internal fun photoFile(context: Context, name: String): File =
     File(File(context.filesDir, "inspection-photos"), name)
 
 private fun savePhoto(context: Context, source: () -> InputStream?): String {
@@ -1130,7 +1187,7 @@ internal fun PhotoStrip(photos: List<String>, onRemove: ((String) -> Unit)? = nu
                         .fillMaxSize()
                         .clip(RoundedCornerShape(AppDimens.FieldCorner))
                         .background(AppColors.Muted)
-                        .clickable { selected = index },
+                        .clickable(role = Role.Button, onClickLabel = "查看大图") { selected = index },
                 ) {
                     StoredPhoto(name, "现场照片 ${index + 1}", Modifier.fillMaxSize(), 320)
                 }
@@ -1138,19 +1195,27 @@ internal fun PhotoStrip(photos: List<String>, onRemove: ((String) -> Unit)? = nu
                     Box(
                         Modifier
                             .align(Alignment.TopEnd)
-                            .padding(4.dp)
-                            .size(24.dp)
+                            .offset(x = 8.dp, y = (-8).dp)
+                            .zIndex(1f)
+                            .size(48.dp)
                             .clip(CircleShape)
-                            .background(AppColors.TextPrimary)
-                            .clickable { onRemove(name) },
+                            .clickable(role = Role.Button) { onRemove(name) },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Icon(
-                            painterResource(R.drawable.ic_close),
-                            contentDescription = "删除照片",
-                            modifier = Modifier.size(13.dp),
-                            tint = AppColors.PageBackground,
-                        )
+                        Box(
+                            Modifier
+                                .size(24.dp)
+                                .clip(CircleShape)
+                                .background(AppColors.TextPrimary),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                painterResource(R.drawable.ic_close),
+                                contentDescription = "删除第 ${index + 1} 张照片",
+                                modifier = Modifier.size(13.dp),
+                                tint = AppColors.PageBackground,
+                            )
+                        }
                     }
                 }
             }
@@ -1169,7 +1234,7 @@ internal fun PhotoStrip(photos: List<String>, onRemove: ((String) -> Unit)? = nu
 }
 
 @Composable
-internal fun StoredPhoto(name: String, description: String, modifier: Modifier, maxSide: Int,
+internal fun StoredPhoto(name: String, description: String?, modifier: Modifier, maxSide: Int,
                         scale: ContentScale = ContentScale.Crop) {
     val context = LocalContext.current
     val bitmap by produceState<ImageBitmap?>(null, name, maxSide) {

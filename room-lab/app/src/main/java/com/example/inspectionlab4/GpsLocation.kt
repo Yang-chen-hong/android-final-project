@@ -40,6 +40,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -213,6 +217,7 @@ fun GpsStatusCard(state: GpsState, modifier: Modifier = Modifier) {
             .fillMaxWidth()
             .clip(RoundedCornerShape(AppDimens.CardCorner))
             .background(container)
+            .semantics { liveRegion = LiveRegionMode.Polite }
             .padding(horizontal = 12.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -261,14 +266,17 @@ fun GpsStatusCard(state: GpsState, modifier: Modifier = Modifier) {
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        // 右侧：固定 44dp 白色胶囊按钮（icon + 文案），定位中禁用
+        // 右侧：固定 48dp 高白色胶囊按钮（icon + 文案），定位中禁用
         Row(
             Modifier
-                .height(44.dp)
+                .height(48.dp)
                 .clip(CircleShape)
                 .background(AppColors.CardBackground)
                 .alpha(if (phase == GpsPhase.LOADING) 0.5f else 1f)
-                .clickable(enabled = phase != GpsPhase.LOADING) { state.locate() }
+                .clickable(
+                    enabled = phase != GpsPhase.LOADING,
+                    role = Role.Button,
+                ) { state.locate() }
                 .padding(horizontal = 12.dp)
                 .testTag("gps_relocate"),
             verticalAlignment = Alignment.CenterVertically,

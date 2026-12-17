@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -36,6 +37,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
@@ -120,7 +124,20 @@ fun <T> StackGroup(
             Modifier
                 .fillMaxWidth()
                 .then(
-                    if (toggleEnabled) Modifier.clickable(onClick = onToggle) else Modifier,
+                    if (toggleEnabled) {
+                        Modifier
+                            .clickable(
+                                role = Role.Button,
+                                onClickLabel = if (expanded) "收起分组" else "展开分组",
+                                onClick = onToggle,
+                            )
+                            .semantics {
+                                stateDescription = if (expanded) "已展开" else "已收起"
+                            }
+                            .heightIn(min = 48.dp)
+                    } else {
+                        Modifier
+                    },
                 )
                 .padding(vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -148,7 +165,8 @@ fun <T> StackGroup(
                 Spacer(Modifier.width(6.dp))
                 Icon(
                     painterResource(R.drawable.ic_chevron_down),
-                    contentDescription = if (expanded) "收起" else "展开",
+                    // 展开/收起状态由分组头的 stateDescription 朗读，图标不再重复描述
+                    contentDescription = null,
                     modifier = Modifier
                         .height(20.dp)
                         .graphicsLayer { rotationZ = chevron },
@@ -242,7 +260,12 @@ fun <T> StackGroup(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .clickable(onClick = onToggle)
+                    .heightIn(min = 48.dp)
+                    .clickable(
+                        role = Role.Button,
+                        onClickLabel = if (expanded) "收起" else "展开其余 ${items.size - 1} $unit",
+                        onClick = onToggle,
+                    )
                     .padding(vertical = 6.dp),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,

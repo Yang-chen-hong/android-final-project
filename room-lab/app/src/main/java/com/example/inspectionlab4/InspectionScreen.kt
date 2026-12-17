@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -48,6 +49,13 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -75,6 +83,7 @@ fun InspectionScreen(
     controller: InspectionController,
     recordDao: InspectionRecordDao,
     onOpen: (InspectionTask) -> Unit,
+    onOpenScan: () -> Unit = {},
 ) {
     val recordedTaskIds by remember(recordDao) { recordDao.observeRecordedTaskIds() }
         .collectAsState(initial = emptyList())
@@ -146,6 +155,7 @@ fun InspectionScreen(
         ) {
         item {
             HomeHero(
+                onOpenScan = onOpenScan,
                 onOpenSettings = { settingsOpen = true },
                 inspectorName = inspectorName,
                 editingInspector = editingInspector,
@@ -301,18 +311,23 @@ fun InspectionScreen(
                                     color = AppColors.TextTertiary,
                                 )
                                 Spacer(Modifier.weight(1f))
-                                Text(
-                                    "清除筛选",
-                                    style = AppText.ButtonSmall,
-                                    color = AppColors.Primary,
-                                    modifier = Modifier
+                                Box(
+                                    Modifier
+                                        .heightIn(min = 48.dp)
                                         .clip(RoundedCornerShape(999.dp))
-                                        .clickable {
+                                        .clickable(role = Role.Button) {
                                             query = ""
                                             filter = "all"
                                         }
-                                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                                )
+                                        .padding(horizontal = 10.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        "清除筛选",
+                                        style = AppText.ButtonSmall,
+                                        color = AppColors.Primary,
+                                    )
+                                }
                             }
                         }
                         if (shown.isEmpty()) {
@@ -395,6 +410,7 @@ private fun HomeHero(
     onToggleEdit: () -> Unit,
     onSaveInspector: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenScan: () -> Unit,
 ) {
     Box(
         Modifier
@@ -447,23 +463,58 @@ private fun HomeHero(
                 )
                 Box(
                     Modifier
-                        .size(36.dp)
+                        .size(48.dp)
                         .clip(CircleShape)
-                        .background(Color.White.copy(alpha = 0.12f))
-                        .clickable(onClick = onOpenSettings)
+                        .clickable(role = Role.Button, onClickLabel = "扫描设备二维码", onClick = onOpenScan)
+                        .testTag("qr_scan_entry"),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Box(
+                        Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.12f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            painterResource(R.drawable.ic_qr_scan),
+                            contentDescription = "扫码巡检",
+                            modifier = Modifier.size(18.dp),
+                            tint = AppColors.OnHero,
+                        )
+                    }
+                }
+                Box(
+                    Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .clickable(role = Role.Button, onClickLabel = "打开设置", onClick = onOpenSettings)
                         .testTag("settings_entry"),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(
-                        painterResource(R.drawable.ic_settings),
-                        contentDescription = "设置",
-                        modifier = Modifier.size(18.dp),
-                        tint = AppColors.OnHero,
-                    )
+                    Box(
+                        Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.12f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            painterResource(R.drawable.ic_settings),
+                            contentDescription = "设置",
+                            modifier = Modifier.size(18.dp),
+                            tint = AppColors.OnHero,
+                        )
+                    }
                 }
             }
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text("设备巡检", style = AppText.Display, color = AppColors.OnHero)
+                Text(
+                    "设备巡检",
+                    style = AppText.Display,
+                    color = AppColors.OnHero,
+                    modifier = Modifier.semantics { heading() },
+                )
                 Text(
                     "校园设备巡检 · 选择教室后查询任务",
                     style = AppText.Caption,
@@ -513,9 +564,14 @@ private fun HomeHero(
                     }
                     Row(
                         Modifier
+                            .heightIn(min = 48.dp)
                             .clip(RoundedCornerShape(999.dp))
                             .background(Color.White.copy(alpha = if (editingInspector) 0.24f else 0.14f))
-                            .clickable(onClick = onToggleEdit)
+                            .clickable(
+                                role = Role.Button,
+                                onClickLabel = if (editingInspector) "取消编辑巡检员姓名" else "修改巡检员姓名",
+                                onClick = onToggleEdit,
+                            )
                             .padding(horizontal = 12.dp, vertical = 7.dp)
                             .testTag("edit_inspector_name"),
                         verticalAlignment = Alignment.CenterVertically,
@@ -611,7 +667,12 @@ private fun ProgressPanel(
                 stroke = 10.dp,
                 trackColor = AppColors.Muted,
             ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.clearAndSetSemantics {
+                        contentDescription = "完成率 ${(pct * 100).roundToInt()}%"
+                    },
+                ) {
                     Row(verticalAlignment = Alignment.Bottom) {
                         Text(
                             (pct * 100).roundToInt().toString(),
@@ -672,6 +733,7 @@ private fun StatTile(label: String, value: Int, color: Color, modifier: Modifier
         modifier
             .clip(RoundedCornerShape(AppDimens.RadiusMd))
             .background(AppColors.Muted)
+            .clearAndSetSemantics { contentDescription = "$label $value 台" }
             .padding(horizontal = 8.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -688,6 +750,7 @@ private fun AppCelebrateBanner(text: String, modifier: Modifier = Modifier) {
             .fillMaxWidth()
             .clip(RoundedCornerShape(AppDimens.RadiusLg))
             .background(AppColors.SuccessSoft)
+            .semantics { liveRegion = LiveRegionMode.Polite }
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),

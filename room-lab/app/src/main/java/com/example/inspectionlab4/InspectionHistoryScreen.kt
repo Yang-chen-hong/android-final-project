@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -49,8 +50,13 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -97,32 +103,12 @@ private fun millisUntilNextLocalDay(): Long {
     return (next.timeInMillis - now.timeInMillis).coerceAtLeast(1_000L)
 }
 
-private val IssueKeyword = Regex("异常|故障")
-
-/**
- * 被否定 / 已处理的异常表述：无异常、未发现异常、未见异常、没有异常、无明显异常、无任何异常、
- * 未出现异常、未检查出异常、排除故障、异常已排除/已解决/已处理（不含「处理中」）等。
- */
-private val NegatedIssue = Regex(
-    """(?:无|并未|并无|未|没有|没|未见|未发现|未出现|未查到|未检查出|未检查到|未检测到|未检测出|不存在|排除|无明显|未见明显|未发现明显|未出现明显|无任何|无任何明显)[^，。；、,.;\s]{0,2}?(?:异常|故障)""" +
-        """|(?:异常|故障)[，,\s]?(?:均|已经|已全部|已)?(?:排除|消除|解决|修复|整改|处理(?!中))"""
-)
-
-/**
- * 记录表没有独立「异常」字段，异常标记只能从备注推断：
- * 仅当备注里出现**未被否定**的「异常 / 故障」时视为异常；「无异常」「未发现异常」「设备正常」等不再误标。
- */
-private fun noteHasIssue(note: String): Boolean {
-    if (note.isBlank()) return false
-    return IssueKeyword.containsMatchIn(NegatedIssue.replace(note, ""))
-}
-
 /**
  * 历史记录（对应 Figma `History.tsx`）。
  *
  * - 数据仍来自 `dao.observeAll()`（Room Flow），排序/分组仅在前端展示层做
  * - 按真实日期分组（今天 / 昨天 / M月d日），最新在前；第一组默认展开，其余收起，组头吸顶
- * - 筛选（关键词 / 有照片 / 日期 / 巡检员）生效时未手动收起的组默认展开，不产生空分组；
+ * - 筛选（关键词 / 有照片 / 巡检结果 / 日期 / 巡检员）生效时未手动收起的组默认展开，不产生空分组；
  *   组头点击始终即时生效（覆盖优先）；跨零点自动刷新「今天 / 昨天」；所选日期失效时回退「全部」
  * - 行样式为 Figma 记录卡（TimelineRow），点击进入详情
  * - 日期筛选：ModalBottomSheet + WheelPicker（惯性滑动 + 吸附）
@@ -133,6 +119,8 @@ fun InspectionHistoryScreen(dao: InspectionRecordDao, onOpen: (Long) -> Unit) {
     val records by remember(dao) { dao.observeAll() }.collectAsState(initial = null)
     var query by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableStateOf("all") }
+    /** 巡检结果筛选："all" 全部 / "normal" 正常 / "abnormal" 异常 */
+    var result by rememberSaveable { mutableStateOf("all") }
     var inspector by rememberSaveable { mutableStateOf("all") }
     var dateFilter by rememberSaveable { mutableStateOf("all") }
     var wheelOpen by remember { mutableStateOf(false) }
@@ -176,13 +164,21 @@ fun InspectionHistoryScreen(dao: InspectionRecordDao, onOpen: (Long) -> Unit) {
         matchesKeyword && (activeDateFilter == "all" || day == activeDateFilter)
     }
     val inspectorNames = all.map { it.inspectorName.ifBlank { "未设置" } }.distinct()
-    val filtered = scoped.filter { record ->
+    // 除「巡检结果」外的其他筛选先叠加，结果芯片的计数与实际可见记录保持一致。
+    val beforeResult = scoped.filter { record ->
         (filter == "all" || record.photos().isNotEmpty()) &&
             (inspector == "all" || record.inspectorName.ifBlank { "未设置" } == inspector)
     }
+    val normalCount = beforeResult.count { !it.isIssue() }
+    val abnormalCount = beforeResult.size - normalCount
+    val filtered = when (result) {
+        "normal" -> beforeResult.filter { !it.isIssue() }
+        "abnormal" -> beforeResult.filter { it.isIssue() }
+        else -> beforeResult
+    }
     // sorted 降序 + groupBy 保持首次出现顺序 → 最新日期在前
     val groups = filtered.groupBy { it.recordedAt.formatTime(DAY_PATTERN) }.entries.toList()
-    val hasFilter = query.isNotBlank() || filter != "all" || activeDateFilter != "all" || inspector != "all"
+    val hasFilter = query.isNotBlank() || filter != "all" || result != "all" || activeDateFilter != "all" || inspector != "all"
     // 每组展开状态统一计算：覆盖优先（点击即时生效）；未覆盖时筛选生效或第一组默认展开。
     val expandedByDay: Map<String, Boolean> = groups.mapIndexed { index, entry ->
         entry.key to (expandedOverrides[entry.key] ?: (hasFilter || index == 0))
@@ -199,7 +195,12 @@ fun InspectionHistoryScreen(dao: InspectionRecordDao, onOpen: (Long) -> Unit) {
         ) {
             item(key = "header") {
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    Text("历史记录", style = AppText.Display, color = AppColors.TextPrimary)
+                    Text(
+                        "历史记录",
+                        style = AppText.Display,
+                        color = AppColors.TextPrimary,
+                        modifier = Modifier.semantics { heading() },
+                    )
                     Text(
                         "查看每次巡检的现场记录与照片",
                         style = AppText.Caption,
@@ -230,7 +231,8 @@ fun InspectionHistoryScreen(dao: InspectionRecordDao, onOpen: (Long) -> Unit) {
             }
 
             item(key = "filters") {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                // 芯片行外层仍有 48dp 热区，视觉更紧凑时用更小的行间距避免空隙过大。
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     AppSearchField(
                         value = query,
                         onValueChange = { query = it },
@@ -239,7 +241,7 @@ fun InspectionHistoryScreen(dao: InspectionRecordDao, onOpen: (Long) -> Unit) {
                     Row(
                         Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         AppFilterChips(
                             items = listOf(
@@ -249,38 +251,62 @@ fun InspectionHistoryScreen(dao: InspectionRecordDao, onOpen: (Long) -> Unit) {
                             selected = filter,
                             onSelect = { filter = it },
                             modifier = Modifier.weight(1f),
+                            compact = true,
                         )
-                        // 日期筛选入口
-                        Row(
+                        // 日期筛选入口（外层 48dp 热区，视觉胶囊与筛选芯片同高）
+                        Box(
                             Modifier
+                                .heightIn(min = 48.dp)
                                 .clip(RoundedCornerShape(999.dp))
-                                .background(AppColors.CardBackground)
-                                .clickable {
+                                .clickable(
+                                    role = Role.Button,
+                                    onClickLabel = "按日期筛选记录",
+                                ) {
                                     wheelIndex = if (activeDateFilter == "all") 0 else (days.indexOf(activeDateFilter) + 1).coerceAtLeast(0)
                                     wheelOpen = true
-                                }
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                },
+                            contentAlignment = Alignment.Center,
                         ) {
-                            Icon(
-                                painterResource(R.drawable.ic_calendar),
-                                contentDescription = null,
-                                modifier = Modifier.height(15.dp),
-                                tint = AppColors.TextSecondary,
-                            )
-                            Text(
-                                if (activeDateFilter == "all") "日期" else activeDateFilter.substringAfter("年"),
-                                style = AppText.ButtonSmall,
-                                color = AppColors.TextSecondary,
-                            )
+                            Row(
+                                Modifier
+                                    .height(36.dp)
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(AppColors.CardBackground)
+                                    .padding(horizontal = 11.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Icon(
+                                    painterResource(R.drawable.ic_calendar),
+                                    contentDescription = null,
+                                    modifier = Modifier.height(15.dp),
+                                    tint = AppColors.TextSecondary,
+                                )
+                                Text(
+                                    if (activeDateFilter == "all") "日期" else activeDateFilter.substringAfter("年"),
+                                    style = AppText.ButtonSmall,
+                                    color = AppColors.TextSecondary,
+                                )
+                            }
                         }
                     }
+                    // 巡检结果筛选：与关键词 / 有照片 / 日期 / 巡检员叠加；计数基于其他已生效筛选。
+                    AppFilterChips(
+                        items = listOf(
+                            AppChip("all", "全部", count = beforeResult.size),
+                            AppChip("normal", "正常", count = normalCount),
+                            AppChip("abnormal", "异常", count = abnormalCount),
+                        ),
+                        selected = result,
+                        onSelect = { result = it },
+                        compact = true,
+                    )
                     if (inspectorNames.size > 1) {
                         AppFilterChips(
                             items = listOf(AppChip("all", "全部巡检员")) + inspectorNames.map { AppChip("i:$it", it) },
                             selected = if (inspector == "all") "all" else "i:$inspector",
                             onSelect = { inspector = if (it == "all") "all" else it.removePrefix("i:") },
+                            compact = true,
                         )
                     }
                 }
@@ -300,6 +326,7 @@ fun InspectionHistoryScreen(dao: InspectionRecordDao, onOpen: (Long) -> Unit) {
                             {
                                 query = ""
                                 filter = "all"
+                                result = "all"
                                 dateFilter = "all"
                                 inspector = "all"
                             }
@@ -340,8 +367,8 @@ fun InspectionHistoryScreen(dao: InspectionRecordDao, onOpen: (Long) -> Unit) {
                                     time = record.recordedAt.formatTime("HH:mm"),
                                     thumbnail = record.photos().firstOrNull(),
                                     photoCount = record.photos().size,
-                                    // 记录表暂无独立「异常」字段：仅在备注出现未被否定的「异常/故障」时展示异常 pill。
-                                    hasIssue = noteHasIssue(record.note),
+                                    // v4 起优先使用持久化的 isAbnormal；旧记录（null）回退备注推断，与详情页同一判定。
+                                    hasIssue = record.isIssue(),
                                     onClick = { onOpen(record.id) },
                                     modifier = Modifier.testTag("history_${record.id}"),
                                 )
@@ -380,7 +407,12 @@ fun InspectionHistoryScreen(dao: InspectionRecordDao, onOpen: (Long) -> Unit) {
                 Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text("按日期筛选", style = AppText.Title, color = AppColors.TextPrimary)
+                Text(
+                    "按日期筛选",
+                    style = AppText.Title,
+                    color = AppColors.TextPrimary,
+                    modifier = Modifier.semantics { heading() },
+                )
                 Text(
                     "选择要查看的巡检日期，默认展示全部",
                     style = AppText.Caption,
@@ -453,8 +485,15 @@ private fun HistoryStat(label: String, value: String, unit: String, modifier: Mo
 @Composable
 fun InspectionDetailScreen(dao: InspectionRecordDao, id: Long, onBack: () -> Unit) {
     val record by dao.observeById(id).collectAsState(initial = null)
+    val item = record
+    var shareOpen by remember { mutableStateOf(false) }
+    val onShare: (() -> Unit)? = if (item != null) {
+        { shareOpen = true }
+    } else {
+        null
+    }
     Column(Modifier.fillMaxSize().background(AppColors.PageBackground)) {
-        DetailTopBar(onBack)
+        DetailTopBar(onBack = onBack, onShare = onShare)
         Column(
             Modifier
                 .fillMaxSize()
@@ -463,7 +502,6 @@ fun InspectionDetailScreen(dao: InspectionRecordDao, id: Long, onBack: () -> Uni
                 .padding(top = 8.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(AppDimens.CardGap),
         ) {
-            val item = record
             if (item == null) {
                 MessagePanel("正在读取巡检记录…", iconRes = R.drawable.ic_refresh)
             } else {
@@ -530,6 +568,14 @@ fun InspectionDetailScreen(dao: InspectionRecordDao, id: Long, onBack: () -> Uni
                         label = "巡检地址",
                         value = item.location.ifBlank { "未填写" },
                     )
+                    DetailInfoDivider()
+                    DetailFieldRow(
+                        iconRes = if (item.isIssue()) R.drawable.ic_warning else R.drawable.ic_check,
+                        label = "巡检结果",
+                        value = if (item.isIssue()) "异常" else "正常",
+                        emphasize = true,
+                        valueColor = if (item.isIssue()) AppColors.Danger else AppColors.SuccessStrong,
+                    )
                 }
 
                 // 备注：软底阅读卡
@@ -548,11 +594,14 @@ fun InspectionDetailScreen(dao: InspectionRecordDao, id: Long, onBack: () -> Uni
             }
         }
     }
+    if (shareOpen && item != null) {
+        ShareCenterSheet(record = item, onDismiss = { shareOpen = false })
+    }
 }
 
 /** 巡检详情页专用顶栏：40dp 圆形返回钮 + 20 号标题 + 底部留白，与下方主卡衔接。 */
 @Composable
-private fun DetailTopBar(onBack: () -> Unit) {
+private fun DetailTopBar(onBack: () -> Unit, onShare: (() -> Unit)?) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -564,25 +613,57 @@ private fun DetailTopBar(onBack: () -> Unit) {
     ) {
         Box(
             Modifier
-                .size(40.dp)
+                .size(48.dp)
                 .clip(CircleShape)
-                .background(AppColors.Muted)
-                .clickable(onClick = onBack),
+                .clickable(role = Role.Button, onClickLabel = "返回", onClick = onBack),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                painterResource(R.drawable.ic_arrow_back),
-                contentDescription = "返回",
-                modifier = Modifier.size(19.dp),
-                tint = AppColors.TextPrimary,
-            )
+            Box(
+                Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(AppColors.Muted),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    painterResource(R.drawable.ic_arrow_back),
+                    contentDescription = "返回",
+                    modifier = Modifier.size(19.dp),
+                    tint = AppColors.TextPrimary,
+                )
+            }
         }
         Text(
             "巡检详情",
             style = AppText.Title,
             color = AppColors.TextPrimary,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).semantics { heading() },
         )
+        if (onShare != null) {
+            // 48dp 触控区域，视觉为 40dp 圆形按钮，与左侧返回钮对称。
+            Box(
+                Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .clickable(role = Role.Button, onClickLabel = "分享巡检记录", onClick = onShare),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(AppColors.Muted),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_share),
+                        contentDescription = "分享巡检记录",
+                        modifier = Modifier.size(19.dp),
+                        tint = AppColors.TextPrimary,
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -966,7 +1047,7 @@ private fun DetailPhotoGrid(photos: List<String>) {
                     .clip(shape)
                     .background(AppColors.Muted)
                     .border(1.dp, Color.Black.copy(alpha = 0.08f), shape)
-                    .clickable { preview = index }
+                    .clickable(role = Role.Button) { preview = index }
                     .testTag("detail_photo_$index"),
             ) {
                 StoredPhoto(
@@ -981,6 +1062,7 @@ private fun DetailPhotoGrid(photos: List<String>) {
                     style = AppText.metric(10f),
                     color = Color.White,
                     modifier = Modifier
+                        .clearAndSetSemantics {}
                         .align(Alignment.BottomStart)
                         .padding(5.dp)
                         .clip(RoundedCornerShape(5.dp))
