@@ -2,7 +2,7 @@
 
 一个基于 **Kotlin + Jetpack Compose + Room** 的 Android 校园设备巡检应用：按教室查询设备巡检任务，在表单中完成现场拍照或相册选图、填写备注与巡检地址，并把记录保存在本机；历史记录支持检索、筛选、异常标记与按日期归档，并可将记录分享到其它应用或保存为报告图片；「二维码智能巡检」为每台设备建立本地档案与唯一二维码，扫码即可查看档案并发起巡检；「轨迹」页使用系统定位采集真实行进轨迹，通过高德地图展示并支持历史回放、GPX 导出与轨迹管理。
 
-巡检记录、照片、轨迹和设置均保存在设备本地。教学后端只负责返回设备任务列表。
+巡检记录、照片、轨迹和设置均保存在设备本地。教学后端负责返回设备任务列表，并在配置大模型后转发统计摘要生成分析建议（未配置时自动降级为本地规则分析）。
 
 ## 功能
 
@@ -53,6 +53,17 @@
 - 巡检详情右上角打开自定义分享中心（无 WebView、不依赖第三方库）：展示记录预览（设备、巡检点、时间、巡检员、结果、备注与照片缩略图，可展开 / 收起）、点击照片查看大图、按当前内容列出真实可分享应用（`PackageManager` 动态查询，需 Android 11+ `<queries>` 声明）并直接分享、复制巡检文本（提示复制结果）、保存巡检报告图片（Canvas 绘制，Android 10+ 经 MediaStore 写入相册 `Pictures/InspectionReports`）以及系统分享兜底。
 - 分享照片或报告时经应用内 `ShareFileProvider` 临时授予读取权限；文件缺失时自动跳过或降级为纯文本分享。
 
+### AI 巡检助手与巡检报告
+
+- **入口**：「巡检」首页进度卡下方新增「AI 巡检助手」卡片；点击进入全屏页面，返回键/左上角返回回到首页。
+- **支持的问题**：实验室异常率排名、时间段异常次数、高频异常设备、实验室巡检次数排名、指定实验室统计、指定设备历史巡检、时间范围总结、生成巡检报告；支持「今天 / 最近 N 天 / 本周 / 上周 / 本月 / 上个月 / 今年 / 最近半年 / 一年」等时间范围与自定义日期区间。无法识别的问题会明确说明暂未识别并给出可用问法，不编造答案。
+- **回答结构**：先由本机代码计算**客观统计结果**（真实数字 + 排名行 + 口径脚注，标记「本机真实数据」），再由可选大模型给出分析建议；来源标签明确区分「大模型分析」与「本地规则分析」。每条回答支持「重新回答」（原地重算）。
+- **统计口径**：只读 Room 的 `inspection_records` 与 `devices`；正常/异常判定复用 `isIssue()`（优先 `isAbnormal`，旧记录回退备注推断），与历史「异常」筛选一致；设备优先按 `deviceId` 归属，旧记录按「设备名称 + 实验室位置前缀」兼容归属；实验室按设备档案所属实验室归类；异常率 = 异常数 ÷ 总数，分母为 0 显示「暂无数据」。
+- **大模型接入**：由电脑端 `backend/server.py` 的 `POST /api/ai/analyze` 转发；`AI_API_KEY`（必填）、`AI_BASE_URL`、`AI_MODEL` 只存在电脑端环境变量，APK 内不含任何 Key。未配置、后端未启动、请求失败或返回空内容时自动降级为本地规则分析并在界面说明；空数据不调用大模型。发送内容仅为问题文本与统计摘要（不含照片、不含巡检员姓名）。
+- **巡检报告**：报告类问题会生成完整报告，可点「查看完整报告」打开全屏报告页，包含报告头（标题、统计周期、生成时间、来源）、总体统计、各实验室统计表、实验室异常率排名、高频异常设备排名（前 10 台）、重点异常情况分析、下周巡检建议、设备档案状态提醒、数据来源与统计口径以及固定说明（维修工单数据未接入）。
+- **PDF / Excel 导出**：报告页底部支持保存 / 分享 PDF 与保存 / 分享 Excel（`.xlsx`），无需第三方库：PDF 用 Android 原生 `PdfDocument` + Canvas 生成（A4、自动分页、页脚页码），Excel 用纯 Java 手写 OOXML（4 个工作表：报告概览、总体统计、实验室统计、设备异常统计，空值写「暂无数据」）。保存到系统「下载/InspectionReports」（Android 10+ 走 MediaStore 无需权限，Android 9 及以下申请存储权限）；分享经 `ShareFileProvider` 的 `inspection_reports` 路径临时授权；失败/成功均有提示与播报。
+- **不落库、不改库**：问答内容与报告不持久化；不新增表、列或迁移，数据库保持 v5。
+
 ### 无障碍与交互
 
 - 主要可点击控件触控目标不小于 48dp；返回、扫码、分享、删除照片等图标按钮提供内容描述或点击行为说明；输入框、开关、筛选胶囊、日期滚轮等提供语义角色与状态；保存结果、定位状态、轨迹状态、照片删除等动态反馈使用礼貌的实时播报（`liveRegion`）；设备详情行、历史记录行做语义合并，避免 TalkBack 重复朗读。
@@ -78,6 +89,7 @@
 | 网络 | OkHttp 4.12.0、`org.json` |
 | 地图与定位 | 高德 3D 地图 SDK 10.0.600、系统 `LocationManager` |
 | 扫码与识别 | CameraX 1.4.2（core / camera2 / lifecycle / view）、ML Kit Barcode Scanning 17.3.0、ZXing core 3.5.3 |
+| 智能分析与报告 | 本地规则统计 + 可选大模型（后端转发 OpenAI 兼容 Chat Completions 接口，`AI_API_KEY` 仅在电脑端环境变量）；Android 原生 `PdfDocument` + Canvas 生成 PDF；`ZipOutputStream` 手写 OOXML 生成 `.xlsx`；MediaStore Downloads 保存 |
 | 其他 | Kotlin Coroutines 1.9.0、系统相机 API、Android Photo Picker、FileProvider、MediaStore、Canvas 绘图 |
 | 测试 | JUnit 4、AndroidX Test、Espresso、Compose UI Test |
 
@@ -97,6 +109,15 @@ room-lab/
 │       ├── QrScanScreen.kt             CameraX + ML Kit 实时扫码
 │       ├── RecordShare.kt              分享目标查询、文本与 Intent 构建
 │       ├── ShareCenter.kt              自定义分享中心界面
+│       ├── InspectionAnalytics.kt      统计口径（时间窗、总体/实验室/设备统计与排名）
+│       ├── AssistantQuestionParser.kt  问题意图识别与时间范围解析
+│       ├── AssistantEngine.kt          AI 助手问答与报告编排（本地规则 + 可选大模型）
+│       ├── AiNarrator.kt               大模型请求、统计摘要与本地规则分析文案
+│       ├── AiAssistantScreen.kt        AI 巡检助手页面（快捷问题、消息流、统计卡、自定义时间范围）
+│       ├── AiReportSheet.kt            巡检报告全屏弹层与导出 / 分享操作栏
+│       ├── ReportPdf.kt                巡检报告 PDF 生成
+│       ├── ReportXlsx.kt               巡检报告 Excel（.xlsx）生成
+│       ├── ReportExport.kt             报告导出、保存到下载目录与分享
 │       ├── InspectionReport.kt         巡检报告 / 设备二维码图片生成与保存
 │       ├── InspectionCamera.kt         应用内相机
 │       ├── PhotoViewer.kt              全屏照片查看器
@@ -116,10 +137,11 @@ room-lab/
 │       ├── SettingsSheet.kt            设置面板
 │       ├── DebugSeed.kt                Debug 测试记录
 │       └── 其余 *.kt                     文本样式、通用组件与动效
-├── app/src/main/res/xml/file_paths.xml  分享用 FileProvider 路径（照片与二维码）
+├── app/src/main/res/xml/file_paths.xml  分享用 FileProvider 路径（照片、二维码与报告临时文件）
+├── app/src/test/...                     纯 JVM 单元测试（AI 统计/意图/报告与导出格式）
 ├── app/src/androidTest/...              Room DAO 仪器测试
 ├── backend/server.py                    Python 无依赖教学接口
-├── docs/screenshots/                    界面截图（01–11 早期版本，12–16 当前版本补充；暂无二维码智能巡检页面截图）
+├── docs/screenshots/                    界面截图（01–11 早期版本，12–18 当前版本补充；暂无二维码智能巡检页面截图）
 └── gradle/libs.versions.toml            依赖版本目录
 ```
 
@@ -138,8 +160,10 @@ room-lab/
 | 巡检员姓名 | DataStore `inspection_settings` | 键为 `inspector_name` |
 | 外观主题 | DataStore `appearance_settings` | 键为 `theme_mode`，默认浅色 |
 | 巡检报告 / 二维码图片 | 系统相册 `Pictures/InspectionReports` | 通过 MediaStore（Android 10+）或公共 Pictures 目录（Android 9 及以下）保存 |
+| 报告导出临时文件 | 应用私有目录 `files/inspection-reports/` | 分享 PDF / Excel 时生成，仅经 FileProvider 临时授权；不写入数据库 |
+| 巡检报告 PDF / Excel | 系统「下载/InspectionReports」 | 通过 MediaStore Downloads（Android 10+）或公共 Downloads 目录（Android 9 及以下）保存 |
 
-Room 数据库当前版本为 5，内置 1→2（增加备注和照片字段）、2→3（增加轨迹表）、3→4（增加异常标记可空列）、4→5（新增设备档案表并在巡检记录追加 `deviceId` 可空列）的迁移；全部为非破坏性迁移，未启用破坏性回退。巡检记录只增不改：目前没有编辑或删除入口；轨迹支持重命名、删除与导出 GPX；设备档案为首次启动写入的 13 台演示数据，暂无新增 / 编辑 / 删除入口。
+Room 数据库当前版本为 5，内置 1→2（增加备注和照片字段）、2→3（增加轨迹表）、3→4（增加异常标记可空列）、4→5（新增设备档案表并在巡检记录追加 `deviceId` 可空列）的迁移；全部为非破坏性迁移，未启用破坏性回退。巡检记录只增不改：目前没有编辑或删除入口；轨迹支持重命名、删除与导出 GPX；设备档案为首次启动写入的 13 台演示数据，暂无新增 / 编辑 / 删除入口。AI 巡检助手与巡检报告只读统计上述数据，不新增表、列或迁移；问答与报告不落库。
 
 ## 运行指南
 
@@ -168,12 +192,23 @@ amap.key=你的高德地图 Android Key
 在仓库根目录执行：
 
 ```bash
-python backend/server.py
+py backend/server.py
 ```
+
+> Windows 上通常用 `py` 启动器（已配置 `python` 命令时也可用 `python`；macOS/Linux 用 `python3`）。
 
 终端会输出 `Teaching server http://127.0.0.1:8765`。浏览器访问 `http://127.0.0.1:8765/health` 应返回 `{"status": "ok"}`。
 
 后端默认监听 `127.0.0.1:8765`；可用 `--port` 改端口、`--bind` 改监听地址。
+
+**启用 AI 大模型分析（可选）**：在启动后端前设置环境变量 `AI_API_KEY`（必填才启用），可选 `AI_BASE_URL`（默认 `https://api.openai.com/v1`，兼容任意 OpenAI Chat Completions 协议服务）与 `AI_MODEL`（默认 `gpt-4o-mini`），然后重启 `backend/server.py`。例如 PowerShell：
+
+```powershell
+$env:AI_API_KEY = "sk-你的Key"
+py backend/server.py
+```
+
+Key 只保存在电脑端，不写入 APK；未设置、后端未启动或大模型调用失败时，应用会自动降级为本地规则分析，并在界面与报告中标注「本地规则分析」。后端日志会打印每次 `/api/ai/analyze` 的模式与成功 / 失败原因。
 
 ### 3. 构建并运行 App
 
@@ -185,7 +220,7 @@ python backend/server.py
 
 macOS / Linux 使用 `./gradlew :app:assembleDebug`。生成的 APK 位于 `app/build/outputs/apk/debug/app-debug.apk`。
 
-将应用运行在 Android 模拟器上，应用会通过 `http://10.0.2.2:8765` 访问宿主机上的教学后端：
+将应用运行在 Android 模拟器上，应用会自动通过 `http://10.0.2.2:8765` 访问宿主机上的教学后端（模拟器上不需要 `adb reverse`）：
 
 1. 在「巡检」页确认或修改巡检员姓名。
 2. 输入 `A203` 点击「查询」，应看到 8 台设备；`A204` 返回 2 台。未启动后端时，可点击「打开本地示例设备」。
@@ -193,30 +228,38 @@ macOS / Linux 使用 `./gradlew :app:assembleDebug`。生成的 APK 位于 `app/
 4. 保存成功会进入详情；切换到「历史记录」可以搜索、筛选、按异常筛选并查看该记录；详情页右上角可以打开分享中心。
 5. 点击「巡检」页右上角的扫码按钮进入「扫描设备二维码」：设备档案在首次启动时自动写入、不依赖后端；没有可用相机或权限时可点击扫描页底部的「无法扫码？查看设备档案」进入设备档案列表，再点选设备查看详情并发起「正常巡检」或「异常上报」。
 6. 切换到「轨迹」页开始记录；模拟器可在 Extended Controls → Location 中播放路线来产生位置变化，真机则实际移动。结束后保存，再在历史轨迹中点击回放、导出 GPX、重命名或删除。
+7. 在「巡检」页进度卡下方点击「AI 巡检助手」：点击快捷问题（如「最近一个月哪个实验室异常率最高？」「最近一周有多少异常记录？」「哪些设备异常次数最多？」）或输入问题；点击「帮我生成本周巡检报告。」或底部报告标签（本周 / 最近7天 / 最近30天 / 本月 / 自定义时间范围），在回答卡片中点「查看完整报告」，报告页底部可保存 / 分享 PDF 与 Excel（保存到「下载/InspectionReports」）。
 
 ### 真机调试（可选）
 
-网络地址和明文 HTTP 白名单按模拟器配置写死：
+应用会按顺序尝试两个后端地址，并记住上次成功的地址：
 
-- `InspectionNetwork.kt` 中的 `BASE_URL` 是 `http://10.0.2.2:8765`；
-- `app/src/main/res/xml/network_security_config.xml` 只为 `10.0.2.2` 放行明文 HTTP。
+- `http://127.0.0.1:8765`：真机通过 USB 执行 `adb reverse` 后转发到电脑上的后端；
+- `http://10.0.2.2:8765`：Android 模拟器访问宿主机的回环别名。
 
-如果要在真机上连接电脑上的后端，需要同时：
+`app/src/main/res/xml/network_security_config.xml` 为 `10.0.2.2`、`127.0.0.1`、`localhost` 放行明文 HTTP。
 
-1. 使用 `python backend/server.py --bind 0.0.0.0` 启动后端；
-2. 将 `BASE_URL` 改为电脑的局域网 IP 和端口；
+用 USB 连接真机时，后端会自动处理 USB 转发：`backend/server.py` 启动后会查找 adb 并为已连接的设备执行 `adb reverse tcp:8765 tcp:8765`，之后每 2 秒检查一次，USB 重新插拔后几秒内会自动恢复（启动日志会打印 `[adb reverse] <设备序列号>: tcp:8765 已转发到电脑`）。如果日志显示「未找到 adb」，把 `platform-tools` 加入 PATH 后重启后端，或手动执行一次 `adb reverse tcp:8765 tcp:8765`（`adb reverse --list` 可确认转发仍在；加 `--no-adb-reverse` 可关闭自动转发）。
+
+真机上的 `127.0.0.1:8765` 会被转发到电脑上的后端，无需改代码或防火墙设置；应用会先尝试 `127.0.0.1`，不通时自动回退到 `10.0.2.2`。
+
+若改用局域网（不插线），需要同时：
+
+1. 使用 `py backend/server.py --bind 0.0.0.0` 启动后端；
+2. 将 `InspectionNetwork.kt` 中 `BASE_URLS` 的地址改为电脑的局域网 IP 和端口；
 3. 在 `network_security_config.xml` 中为对应 IP 放行明文 HTTP（或改用 HTTPS）；
-4. 确保电脑防火墙允许该端口访问。
+4. 确保手机与电脑在同一 Wi-Fi，且电脑防火墙允许该端口访问。
 
 ## 教学后端接口
 
-后端位于 `backend/server.py`，提供以下 GET 接口：
+后端位于 `backend/server.py`，提供以下接口（GET 任务接口 + POST AI 分析接口）：
 
 | 接口 | 说明 |
 | --- | --- |
 | `/health` | 健康检查，返回 `{"status":"ok"}` |
 | `/api/tasks?room=A203` | 返回指定教室的设备任务列表 |
 | `/api/tasks?room=A204` | 返回 A204 的设备任务列表 |
+| `POST /api/ai/analyze` | 转发问答 / 报告统计摘要给大模型（见下节） |
 
 响应结构为 `{"room":"A203","tasks":[{"id":"...","deviceName":"...","location":"...","status":"..."}]}`。`A203` 有 8 条、`A204` 有 2 条任务；其他教室返回 HTTP 400，未知路径返回 404。
 
@@ -226,6 +269,17 @@ macOS / Linux 使用 `./gradlew :app:assembleDebug`。生成的 APK 位于 `app/
 - `key`：用于 `retry` 场景区分同一次重试请求。
 
 当前 App 始终以 `scenario=normal` 请求；其他场景可在浏览器或命令行中直接请求接口验证。
+
+### AI 分析接口（POST）
+
+`POST /api/ai/analyze`，`Content-Type: application/json`：请求体为 `{"mode":"chat|report","question":"...","intent":"...","stats":"..."}`（`question` 最多 300 字、`intent` 最多 60 字、`stats` 最多 8000 字，请求体上限 20000 字节；`mode` 不是 `report` 时按 `chat` 处理）。
+
+- `chat` 成功：`{"ok":true,"text":"...","source":"大模型分析","model":"..."}`；
+- `report` 成功：`{"ok":true,"analysis":"...","suggestions":"...","source":"大模型分析","model":"..."}`；
+- 未配置 Key、上游失败或返回为空：`{"ok":false,"error":"..."}`（HTTP 200），应用降级为本地规则分析；
+- 路径不是 `/api/ai/analyze` 返回 404，请求体为空 / 过大 / 非法 JSON 返回 400。
+
+大模型配置只从电脑端环境变量读取：`AI_API_KEY`（必填）、`AI_BASE_URL`、`AI_MODEL`。后端只做转发与结果校验，不保存问答内容，不接收照片或数据库。
 
 ## 权限与隐私
 
@@ -240,13 +294,20 @@ macOS / Linux 使用 `./gradlew :app:assembleDebug`。生成的 APK 位于 `app/
 
 - 相机和定位权限都在实际使用时才申请，不在启动时弹出。相册选图使用系统 Photo Picker，不需要存储权限；扫码页相机画面仅用于实时识别二维码，不保存或上传。
 - 巡检记录、照片文件、设备档案、二维码临时文件与轨迹保存在本机（应用私有存储 / Room 数据库），教学后端只返回任务列表，不接收巡检记录、照片或轨迹；应用没有云端同步。
-- 分享巡检照片 / 报告或设备二维码时，通过应用内 `ShareFileProvider` 临时授予单个 URI 的读权限，只暴露 `files/inspection-photos/` 与 `files/qr-codes/` 两个目录。
-- 除 `10.0.2.2` 的本地明文接口外，应用默认禁止明文 HTTP 流量，详见 `network_security_config.xml`。
+- 分享巡检照片 / 报告或设备二维码时，通过应用内 `ShareFileProvider` 临时授予单个 URI 的读权限，只暴露 `files/inspection-photos/`、`files/qr-codes/` 与 `files/inspection-reports/` 三个目录。
+- AI 巡检助手在调用大模型时，仅将问题文本与统计摘要文本（实验室、设备、次数、异常率与异常记录摘要，不含照片、不含巡检员姓名）经教学后端转发给所配置的大模型服务；未配置 `AI_API_KEY` 时完全本机处理。问答内容不写入数据库。
+- 除 `10.0.2.2`、`127.0.0.1`、`localhost` 的本地明文接口外，应用默认禁止明文 HTTP 流量，详见 `network_security_config.xml`。
 
 ## 测试与调试
 
 - **Debug 测试数据**：在 Debug 构建的「巡检」页进入设置，使用「注入多日期记录」可以生成 7 条覆盖今天、昨天和 3 天前的测试记录（含无照片和带照片的情况）；「清理测试记录」按 `debug-seed-` 前缀清理测试数据，不影响真实巡检记录。
 - **演示设备档案**：首次启动时自动写入 13 台演示设备（`dev-a203-projector` 等固定 ID），使用 `INSERT OR IGNORE` 幂等写入，不覆盖已有档案；数据库迁移不写入演示数据。
+- **单元测试**：`app/src/test/java/com/example/inspectionlab4/` 含 `AiAssistantEngineTest`（22 个用例：统计由真实记录计算、实验室异常率排序与旧记录实验室映射、设备统计优先 `deviceId` 并按位置前缀兼容旧记录、空数据异常率为空、时间窗与自定义区间、快捷问题意图与时间范围解析、指定实验室与设备问题、无记录实验室显示空而非 0、同名设备不误合并、未知问题不编造数据、报告固定章节与说明、空数据不调用模型、大模型成功使用其结果且数字仍由代码计算、大模型失败降级本地规则）与 `ReportExportTest`（2 个用例：XLSX 为含 4 个工作表与真实数值单元格的合法 ZIP、空数据不伪造数字）。运行：
+
+  ```powershell
+  .\gradlew.bat :app:testDebugUnitTest
+  ```
+
 - **DAO 仪器测试**：`app/src/androidTest/java/com/example/inspectionlab4/InspectionRecordDaoTest.kt` 验证同一任务可以插入多条记录，以及关闭并重新打开数据库后记录仍然存在。连接模拟器或真机后运行：
 
   ```powershell
@@ -258,14 +319,19 @@ macOS / Linux 使用 `./gradlew :app:assembleDebug`。生成的 APK 位于 `app/
 - 巡检记录没有编辑、删除、导出和云同步功能；轨迹支持导出 GPX、重命名与删除，但同样没有云同步；删除应用数据或卸载应用会清空本机数据。
 - 表单里的定位只显示精度，不会把坐标保存进巡检记录，也不会自动把位置转换成地址。
 - 轨迹记录仅在前台进行；离开轨迹页会停止记录并丢弃未保存的采样点。回放按采样点顺序播放，并非按原始采集时间间隔原速重放。
-- 高德地图需要有效 Key 和网络；后端地址、明文 HTTP 白名单按 Android 模拟器写死。
+- 高德地图需要有效 Key 和网络；后端地址只内置 `127.0.0.1:8765`（真机 USB 转发）与 `10.0.2.2:8765`（模拟器）两个候选，暂不支持在应用内修改，明文 HTTP 白名单也只放行这两个地址与 `localhost`。真机 USB 转发依赖电脑上能找到 adb（后端启动时自动执行并维持 `adb reverse`；若找不到 adb 需手动执行或改用局域网 IP）。
 - 应用内相机使用系统旧版 `android.hardware.Camera` API，模拟器上的相机表现可能与真机不同，必要时可改用相册选图。
 - 设备档案为首次启动写入的 13 台演示设备，应用内暂无新增、编辑或删除入口；设备「当前状态」是档案字段，不会随异常上报自动变更；「最近巡检时间」与「历史异常次数」由巡检记录实时计算。
 - 二维码内容仅为设备唯一 ID（如 `dev-a203-projector`），用其它扫码工具只能读到该字符串；从首页任务列表发起的巡检不带 `deviceId`，在设备历史中按「设备名称 + 实验室前缀」兼容归属；二维码智能巡检页面暂无真实运行截图，扫码、保存、分享与数据库迁移仍待真机验证。
+- AI 巡检助手的自然语言分析与建议需要电脑端运行后端并配置 `AI_API_KEY` 才能调用大模型；未配置、断网、超时或大模型返回异常时自动降级为本地规则分析，界面与报告会明确标注「本地规则分析」。它只识别内置的统计与报告意图，不是通用聊天机器人；每次问答独立处理，不保留多轮上下文或历史会话，退出页面后对话清空。
+- 报告中的「未解决维修工单数量」没有对应数据源，固定说明「当前版本未接入独立维修工单数据，无法统计未解决维修工单数量」，不做虚构统计；高频异常设备榜单最多展示前 10 台；PDF 由 `PdfDocument` + 系统字体渲染中文，不同设备的阅读器 / Excel 应用兼容性需真机确认；报告导出保存到「下载/InspectionReports」而非相册。
+- AI 巡检助手、报告全屏弹层、PDF / Excel 导出、真机后端联调与 Android 9 及以下存储权限流程尚待真机验证；模拟器冒烟已验证 AI 页面、报告弹层与 PDF / Excel 导出（见 `17–18` 截图），真机兼容性仍待确认。
 
-> 说明：`docs/screenshots/` 中 01–11 为项目早期版本界面截图，当前界面和交互以代码及实际构建结果为准；12–16 为最新补充的运行截图（尚未包含二维码智能巡检、分享中心等页面，待真机运行后补充）：
+> 说明：`docs/screenshots/` 中 01–11 为项目早期版本界面截图，当前界面和交互以代码及实际构建结果为准；12–18 为最新补充的运行截图（其中 17–18 为 AI 巡检助手与巡检报告弹层的模拟器运行截图；尚未包含二维码智能巡检与分享中心页面，待真机运行后补充）：
 > - `12_home_dark.png`：深色主题首页（完成率进度卡、查询区、筛选胶囊与分组列表）
 > - `13_form_current.png`：当前版本填写巡检页上半部（现场照片空态、备注 0/200、标记为异常开关、固定底栏保存）
 > - `14_form_fields.png`：当前版本填写巡检页下半部（巡检地址输入与清除按钮、定位状态卡「尚未定位」）
 > - `15_history_dark.png`：深色主题历史记录页（记录统计、搜索、日期与巡检员筛选、分组列表）
 > - `16_track_dark.png`：深色主题定位与轨迹页（浮动统计、开始记录、历史轨迹回放列表）
+> - `17_ai_assistant.png`：AI 巡检助手首页（引导卡、快捷问题、报告预设与输入栏，模拟器运行截图）
+> - `18_ai_report.png`：巡检报告全屏弹层（总体统计、各实验室统计与保存 / 分享 PDF、Excel 操作，模拟器运行截图）

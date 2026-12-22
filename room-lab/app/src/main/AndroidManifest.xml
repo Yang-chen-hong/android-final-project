@@ -30,7 +30,14 @@
         <meta-data
             android:name="com.amap.api.v2.apikey"
             android:value="${AMAP_KEY}" />
-        <activity android:name=".MainActivity" android:exported="true">
+        <!-- windowSoftInputMode 必须显式设为 adjustResize：不声明时系统默认会解析为 adjustPan，
+             边到边窗口（Android 15+）在键盘弹出时会被整体上移，与 Compose 的 imePadding() 叠加，
+             导致输入栏被顶到屏幕上方、输入栏与键盘之间出现空白；adjustResize 下系统只下发 IME Insets，
+             由页面根布局的 imePadding() 统一处理一次（旧系统则直接缩小窗口，二者不会重复）。 -->
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

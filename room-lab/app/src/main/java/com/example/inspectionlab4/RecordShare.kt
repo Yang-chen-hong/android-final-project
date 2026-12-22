@@ -22,6 +22,12 @@ import java.util.Locale
  */
 class ShareFileProvider : FileProvider() {
     override fun getType(uri: Uri): String {
+        // AI 巡检助手导出的报告文件有明确扩展名，优先按扩展名返回 MIME，避免被当作图片嗅探。
+        val name = uri.lastPathSegment?.lowercase(Locale.US).orEmpty()
+        if (name.endsWith(".pdf")) return "application/pdf"
+        if (name.endsWith(".xlsx")) {
+            return "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        }
         return try {
             context?.contentResolver?.openInputStream(uri)?.use { input ->
                 val header = ByteArray(12)

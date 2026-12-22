@@ -117,6 +117,7 @@ fun InspectionApp(recordDao: InspectionRecordDao, deviceDao: DeviceDao) {
     var deviceId by rememberSaveable { mutableStateOf<String?>(null) }
     var scanOpen by rememberSaveable { mutableStateOf(false) }
     var devicesOpen by rememberSaveable { mutableStateOf(false) }
+    var aiOpen by rememberSaveable { mutableStateOf(false) }
     // 保留每个 tab 的滚动位置与输入内容，切页不丢状态。
     val tabStateHolder = rememberSaveableStateHolder()
 
@@ -171,6 +172,7 @@ fun InspectionApp(recordDao: InspectionRecordDao, deviceDao: DeviceDao) {
             val selectedDeviceId = deviceId
             val scanVisible = scanOpen
             val devicesVisible = devicesOpen
+            val aiVisible = aiOpen
             when {
                 selectedId != null -> {
                     BackHandler { detailId = null }
@@ -221,6 +223,14 @@ fun InspectionApp(recordDao: InspectionRecordDao, deviceDao: DeviceDao) {
                             devicesOpen = false
                             deviceId = id
                         },
+                    )
+                }
+                aiVisible -> {
+                    BackHandler { aiOpen = false }
+                    AiAssistantScreen(
+                        recordDao = recordDao,
+                        deviceDao = deviceDao,
+                        onBack = { aiOpen = false },
                     )
                 }
                 else -> {
@@ -284,6 +294,7 @@ fun InspectionApp(recordDao: InspectionRecordDao, deviceDao: DeviceDao) {
                                         recordDao,
                                         onOpen = { task = it },
                                         onOpenScan = { scanOpen = true },
+                                        onOpenAi = { aiOpen = true },
                                     )
                                     1 -> InspectionHistoryScreen(recordDao, onOpen = { detailId = it })
                                     else -> TrackScreen()

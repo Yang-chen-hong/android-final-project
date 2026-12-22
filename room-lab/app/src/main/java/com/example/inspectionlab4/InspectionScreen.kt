@@ -84,6 +84,7 @@ fun InspectionScreen(
     recordDao: InspectionRecordDao,
     onOpen: (InspectionTask) -> Unit,
     onOpenScan: () -> Unit = {},
+    onOpenAi: () -> Unit = {},
 ) {
     val recordedTaskIds by remember(recordDao) { recordDao.observeRecordedTaskIds() }
         .collectAsState(initial = emptyList())
@@ -200,6 +201,46 @@ fun InspectionScreen(
                     text = "本轮 $total 台设备全部巡检完成",
                     modifier = Modifier.padding(horizontal = AppDimens.PagePadding),
                 )
+            }
+        }
+
+        // AI 巡检助手入口：本机真实数据统计 / 大模型解释 / 报告导出
+        item {
+            AppCard(
+                onClick = onOpenAi,
+                modifier = Modifier
+                    .padding(horizontal = AppDimens.PagePadding)
+                    .testTag("ai_assistant_entry"),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    IconTile(
+                        iconRes = R.drawable.ic_sparkle,
+                        size = 42.dp,
+                        tint = AppColors.OnAccent,
+                        container = AppColors.PrimaryDark,
+                    )
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("AI 巡检助手", style = AppText.Card, color = AppColors.TextPrimary)
+                        Text(
+                            "提问统计、分析异常，生成可导出的巡检报告",
+                            style = AppText.Caption,
+                            color = AppColors.TextSecondary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Icon(
+                        painterResource(R.drawable.ic_chevron_right),
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                        tint = AppColors.TextTertiary,
+                    )
+                }
             }
         }
 

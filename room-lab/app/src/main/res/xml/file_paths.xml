@@ -4,4 +4,6 @@
     <files-path name="inspection_photos" path="inspection-photos/" />
     <!-- 设备二维码图片（DeviceDetailScreen 写入 filesDir/qr-codes，用于系统分享） -->
     <files-path name="qr_codes" path="qr-codes/" />
+    <!-- AI 巡检助手导出的 PDF / Excel 报告（ReportExport 写入 filesDir/inspection-reports） -->
+    <files-path name="inspection_reports" path="inspection-reports/" />
 </paths>

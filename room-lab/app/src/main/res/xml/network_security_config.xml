@@ -2,6 +2,9 @@
 <network-security-config>
     <base-config cleartextTrafficPermitted="false" />
     <domain-config cleartextTrafficPermitted="true">
+        <!-- 模拟器：10.0.2.2 指向电脑回环；真机通过 USB 执行 adb reverse tcp:8765 tcp:8765 后访问 127.0.0.1。 -->
         <domain>10.0.2.2</domain>
+        <domain>127.0.0.1</domain>
+        <domain>localhost</domain>
     </domain-config>
 </network-security-config>
